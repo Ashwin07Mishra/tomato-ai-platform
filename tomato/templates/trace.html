@@ -1,0 +1,18 @@
+{% extends "base.html" %}{% block body %}
+<h1>Trace <code>{{t.id}}</code></h1>
+<div class="cards">
+<div class="card"><div class="k">Status</div><div class="v">{{t.status}}</div></div>
+<div class="card"><div class="k">Team</div><div class="v">{{t.team}}</div></div>
+<div class="card"><div class="k">Route → provider/model</div><div class="v" style="font-size:14px">{{t.route}} → {{t.provider}}/{{t.model}}</div></div>
+<div class="card"><div class="k">Latency / TTFT</div><div class="v">{{t.latency_ms|ms}}</div><div class="mute">TTFT {{t.ttft_ms|ms}}</div></div>
+<div class="card"><div class="k">Provider time / gateway overhead</div><div class="v">{{t.overhead_ms|ms}}</div><div class="mute">provider {{t.provider_ms|ms}}</div></div>
+<div class="card"><div class="k">Tokens</div><div class="v">{{t.prompt_tokens}} + {{t.completion_tokens}}</div></div>
+<div class="card"><div class="k">Cost</div><div class="v">{{t.cost_inr|inr}}</div></div>
+<div class="card"><div class="k">Cache / fallback</div><div class="v" style="font-size:14px">{{t.cache}} / {{'yes' if t.fallback else 'no'}}</div></div>
+</div>
+{% if t.error %}<p class="flash">{{t.error}}</p>{% endif %}
+<p>Session: {% if t.session %}<a href="/admin/traces?session={{t.session}}">{{t.session}}</a>{% else %}–{% endif %} · Prompt: {{t.prompt_name or '–'}} {% if t.prompt_version %}v{{t.prompt_version}}{% endif %} · Schema: {{t.schema_status or '–'}} · PII redacted: {{ t.pii|tojson if t.pii else 'none' }} · A/B variant: {{t.variant or '–'}}</p>
+<h2>Attempts (retries, fallbacks, open circuits)</h2><pre>{{ t.attempts|tojson_pretty }}</pre>
+<div class="grid2"><div><h2>Request (redacted, as the provider saw it)</h2><pre>{{ t.request|tojson_pretty }}</pre></div>
+<div><h2>Response (redacted)</h2><pre>{{ t.response|tojson_pretty }}</pre></div></div>
+{% endblock %}

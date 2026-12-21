@@ -1,0 +1,5 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Tomato AI · Login</title><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>body{font:14px system-ui;display:grid;place-items:center;height:100vh;margin:0;background:#fafafa}form{background:#fff;border:1px solid #e5e7eb;border-radius:10px;padding:28px;width:320px}
+input{width:100%;padding:8px;margin:4px 0 12px;border:1px solid #d1d5db;border-radius:6px}button{width:100%;padding:9px;background:#e23b2e;color:#fff;border:0;border-radius:6px;font-size:14px}.e{color:#b91c1c}</style></head>
+<body><form method="post" action="/admin/login"><h2>🍅 Tomato AI Platform</h2>{% if error %}<p class="e">{{ error }}</p>{% endif %}
+<label>Username</label><input name="username" autofocus><label>Password</label><input name="password" type="password"><button>Sign in</button></form></body></html>

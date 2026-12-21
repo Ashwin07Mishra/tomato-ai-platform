@@ -45,3 +45,12 @@ async def lookup(raw: str) -> dict | None:
     if len(_cache) > 50_000:
         _cache.clear()
     return ctx
+
+
+async def service_key(team_name: str, policy: str = "best_quality") -> str:
+    """Key for an internal service (eval runner, reference agent). Rotated on every service start."""
+    async with db.pool.acquire() as conn, conn.transaction():
+        tid = await conn.fetchval("""INSERT INTO teams (name, policy) VALUES ($1, $2)
+                                     ON CONFLICT (name) DO UPDATE SET name = excluded.name RETURNING id""", team_name, policy)
+        await conn.execute("UPDATE api_keys SET revoked = true WHERE team_id = $1 AND name = 'service'", tid)
+        return await create_key(conn, tid, "service")

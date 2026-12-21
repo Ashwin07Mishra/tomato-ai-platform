@@ -1,0 +1,13 @@
+{% extends "base.html" %}{% block title %}Eval #{{run.id}}{% endblock %}{% block body %}
+{% if run.status in ('queued','running') %}<meta http-equiv="refresh" content="3">{% endif %}
+<h1>Eval run #{{run.id}} · <a href="/admin/prompts/{{run.pid}}">{{run.prompt}}</a> on {{run.dataset}}</h1>
+<p><span class="pill {{'ok' if run.status=='done' else 'bad' if run.status=='failed' else 'warn'}}">{{run.status}}</span> scorer <code>{{run.scorer}}</code> · {{run.n_items}} items × {{run.versions|length}} versions × {{run.models|length}} models {% if run.error %}<span class="pill bad">{{run.error}}</span>{% endif %}</p>
+<h2>Comparison</h2>
+<table><tr><th>Version</th><th>Model</th><th class="n">Done</th><th class="n">Accuracy</th><th class="n">p50 latency</th><th class="n">p95 latency</th><th class="n">Avg cost / call</th><th class="n">Total cost</th><th class="n">Errors</th><th></th></tr>
+{% for s in summary %}<tr><td><b>v{{s.version}}</b></td><td>{{s.model}}</td><td class="n">{{s.n}}</td><td class="n"><b>{{s.accuracy|pct}}</b></td><td class="n">{{s.p50|ms}}</td><td class="n">{{s.p95|ms}}</td><td class="n">{{s.avg_cost|inr}}</td><td class="n">{{s.total_cost|inr}}</td><td class="n">{{s.errors}}</td>
+<td><form method="post" action="/admin/prompts/{{run.pid}}/promote" class="inline"><input type="hidden" name="version" value="{{s.version}}"><input type="hidden" name="back" value="/admin/evals/{{run.id}}"><button class="ghost">Promote v{{s.version}}</button></form></td></tr>{% endfor %}</table>
+<h2>Per item</h2>
+<table><tr><th>Input</th><th>Expected</th>{% for v, m in combos %}<th>v{{v}} · {{m}}</th>{% endfor %}</tr>
+{% for iid, it in by_item.items() %}<tr><td style="max-width:360px"><code>{{it.variables|tojson}}</code></td><td>{{it.expected}}</td>
+{% for c in combos %}{% set r = it.cells.get(c) %}<td>{% if r %}<span class="pill {{'ok' if r.score==1 else 'bad'}}">{{ '✓' if r.score==1 else '✗' }}</span> {{ (r.output or r.error or '')[:80] }}{% endif %}</td>{% endfor %}</tr>{% endfor %}</table>
+{% endblock %}

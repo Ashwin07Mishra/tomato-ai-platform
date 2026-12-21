@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{% block title %}Tomato AI Platform{% endblock %}</title>
+<style>
+:root{--red:#e23b2e;--ink:#1d1d1f;--mute:#6b7280;--line:#e5e7eb;--bg:#fafafa}
+*{box-sizing:border-box}body{margin:0;font:14px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:var(--ink);background:var(--bg)}
+nav{display:flex;gap:18px;align-items:center;padding:10px 24px;background:#fff;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
+nav b{color:var(--red);font-size:16px;margin-right:12px}nav a{color:var(--ink);text-decoration:none}nav a:hover{color:var(--red)}nav .r{margin-left:auto;color:var(--mute)}
+main{padding:20px 24px;max-width:1400px;margin:auto}h1{font-size:22px;margin:4px 0 16px}h2{font-size:16px;margin:24px 0 8px}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.card{background:#fff;border:1px solid var(--line);border-radius:8px;padding:12px}.card .k{color:var(--mute);font-size:12px}.card .v{font-size:20px;font-weight:600}
+table{border-collapse:collapse;width:100%;background:#fff;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+th,td{padding:6px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}th{background:#f3f4f6;font-weight:600;font-size:12px;color:#374151}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}tr:last-child td{border-bottom:0}
+form.inline{display:inline}input,select,textarea{font:inherit;padding:5px 8px;border:1px solid #d1d5db;border-radius:6px;background:#fff}
+textarea{width:100%;font-family:ui-monospace,monospace;font-size:12px}button,.btn{font:inherit;padding:5px 12px;border-radius:6px;border:1px solid var(--red);background:var(--red);color:#fff;cursor:pointer;text-decoration:none;display:inline-block}
+button.ghost{background:#fff;color:var(--red)}.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}.box{background:#fff;border:1px solid var(--line);border-radius:8px;padding:14px}
+label{display:block;margin:6px 0 2px;color:#374151;font-size:12px}.pill{display:inline-block;padding:1px 8px;border-radius:10px;font-size:12px;background:#eef2ff;color:#3730a3}
+.ok{background:#dcfce7;color:#166534}.bad{background:#fee2e2;color:#991b1b}.warn{background:#fef3c7;color:#92400e}
+pre{background:#0f172a;color:#e2e8f0;padding:12px;border-radius:8px;overflow:auto;font-size:12px;max-height:500px}.mute{color:var(--mute)}code{background:#f3f4f6;padding:1px 4px;border-radius:4px}
+.flash{background:#fef3c7;border:1px solid #f59e0b;padding:10px;border-radius:8px;margin:10px 0;word-break:break-all}
+</style>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+</head><body>
+<nav><b>🍅 Tomato AI</b><a href="/admin">Dashboard</a><a href="/admin/teams">Teams</a><a href="/admin/prompts">Prompts</a><a href="/admin/datasets">Datasets</a><a href="/admin/traces">Traces</a><a href="/admin/insights">Providers · Shadow · A/B</a><a href="/agent/" target="_blank">Refund agent ↗</a><a class="r" href="/admin/logout">Log out</a></nav>
+<main>{% block body %}{% endblock %}</main></body></html>

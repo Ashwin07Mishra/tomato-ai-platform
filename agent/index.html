@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tomato · Refund agent</title>
+<style>
+body{margin:0;font:14px/1.5 system-ui,sans-serif;background:#fafafa;color:#1d1d1f;display:grid;grid-template-columns:1fr 420px;height:100vh}
+#chat{display:flex;flex-direction:column;height:100vh}header{padding:12px 20px;background:#fff;border-bottom:1px solid #e5e7eb}header b{color:#e23b2e}
+#log{flex:1;overflow:auto;padding:16px 20px}.m{max-width:75%;margin:8px 0;padding:10px 12px;border-radius:12px;white-space:pre-wrap}
+.u{background:#e23b2e;color:#fff;margin-left:auto}.a{background:#fff;border:1px solid #e5e7eb}.e{background:#fee2e2;color:#991b1b}
+.step{font:12px ui-monospace,monospace;background:#f3f4f6;border-left:3px solid #9ca3af;padding:6px 8px;margin:4px 0;max-width:75%;white-space:pre-wrap;word-break:break-word}
+.meta{font-size:11px;color:#6b7280}form{display:flex;gap:8px;padding:12px 20px;background:#fff;border-top:1px solid #e5e7eb}
+input{flex:1;padding:10px;border:1px solid #d1d5db;border-radius:8px;font:inherit}button{padding:8px 14px;border:0;border-radius:8px;background:#e23b2e;color:#fff;font:inherit;cursor:pointer}
+aside{border-left:1px solid #e5e7eb;background:#fff;overflow:auto;padding:12px 16px}table{border-collapse:collapse;width:100%;font-size:12px}td,th{border-bottom:1px solid #eee;padding:4px;text-align:left}
+.ex{display:block;margin:4px 0;padding:6px 8px;background:#f9fafb;border:1px solid #e5e7eb;border-radius:6px;cursor:pointer;font-size:12px}.ex:hover{border-color:#e23b2e}
+a{color:#e23b2e}
+</style></head><body>
+<div id="chat"><header><b>🍅 Tomato</b> refund agent · every LLM call goes through the Tomato gateway ·
+<a id="tr" target="_blank" href="#">traces for this session ↗</a> · <a href="#" onclick="reset();return false">new conversation</a></header>
+<div id="log"></div>
+<form onsubmit="send(event)"><input id="q" placeholder="Describe the problem with your order…" autocomplete="off"><button>Send</button></form></div>
+<aside><h3>Try</h3>
+<span class="ex">Hi, my order ORD-1001 came without the raita.</span>
+<span class="ex">My email is priya.sharma@example.com, I can't remember my order id. My biryani order was missing the gulab jamun.</span>
+<span class="ex">ORD-1003 arrived an hour late and the pizza was cold.</span>
+<span class="ex">I found a plastic piece in my thali, order ORD-1007.</span>
+<span class="ex">ORD-1006: the party platter was spilled, I want a refund now!</span>
+<span class="ex">I want a refund for ORD-1002, the pasta was bland.</span>
+<span class="ex">ORD-1005 was missing 2 rotis. My phone is 9988776655.</span>
+<h3>Mock orders</h3><table id="orders"><tr><th>Order</th><th>Customer</th><th>₹</th><th>Late</th></tr></table></aside>
+<script>
+let session = "agent-" + crypto.randomUUID().slice(0, 12);
+const log = document.getElementById("log"), q = document.getElementById("q");
+function setTraceLink(){ document.getElementById("tr").href = "/admin/traces?session=" + session; }
+setTraceLink();
+function add(cls, text){ const d=document.createElement("div"); d.className=cls; d.textContent=text; log.appendChild(d); log.scrollTop=log.scrollHeight; return d; }
+async function send(e){
+  e && e.preventDefault(); const text=q.value.trim(); if(!text) return; q.value=""; add("m u", text);
+  const wait=add("meta","thinking…");
+  const r=await fetch("chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({session,message:text})}).then(r=>r.json()).catch(e=>({error:{message:String(e)}}));
+  wait.remove();
+  for(const s of r.steps||[]) add("step", `🔧 ${s.tool}(${JSON.stringify(s.args)})\n→ ${JSON.stringify(s.result)}`);
+  if(r.error) add("m e", `Gateway refused (${r.status||""}): ${r.error.message}`);
+  else { add("m a", r.reply||"(no reply)"); add("meta", `served by ${r.model||"?"} via gateway · trace ${r.trace_id||""}`); }
+}
+async function reset(){ await fetch("reset",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({session})}); session="agent-"+crypto.randomUUID().slice(0,12); log.innerHTML=""; setTraceLink(); }
+document.querySelectorAll(".ex").forEach(x=>x.onclick=()=>{q.value=x.textContent;send();});
+fetch("orders").then(r=>r.json()).then(rows=>{const t=document.getElementById("orders"); for(const o of rows){const tr=t.insertRow(); tr.innerHTML=`<td>${o.id}</td><td>${o.name}<br><span class="meta">${o.email}<br>${o.phone}</span></td><td>${o.total}</td><td>${o.minutes_late}m</td>`;}});
+</script></body></html>

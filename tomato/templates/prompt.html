@@ -1,0 +1,26 @@
+{% extends "base.html" %}{% block body %}
+<h1>Prompt · {{p.name}} <span class="mute" style="font-size:14px">team {{p.team}}</span></h1>
+<p>Labels: {% for l, v in labels.items() %}<span class="pill {{'ok' if l=='production'}}">{{l}} → v{{v}}</span> {% else %}<span class="mute">none</span>{% endfor %}</p>
+<p class="mute">Call it through the gateway: <code>{"model": "auto", "prompt": {"name": "{{p.name}}", "label": "production", "variables": {...}}, "messages": [...]}</code>. Promotion is live within ~10 s, no deploy.</p>
+{% if usage %}<p>Live traffic (7d): {% for u in usage %}<span class="pill">v{{u.prompt_version}}: {{u.n}} calls</span> {% endfor %}</p>{% endif %}
+<h2>Versions</h2>
+<table><tr><th>Version</th><th>Messages</th><th>Variables</th><th>Params</th><th>Note</th><th></th></tr>
+{% for v in versions %}<tr><td><b>v{{v.version}}</b><br><span class="mute">{{v.created_at.strftime('%Y-%m-%d %H:%M')}}</span></td>
+<td style="max-width:600px">{% for m in v.messages %}<div><span class="pill">{{m.role}}</span> <span style="white-space:pre-wrap">{{m.content}}</span></div>{% endfor %}</td>
+<td>{{ v.variables|join(', ') }}</td><td><code>{{ v.params|tojson }}</code></td><td>{{v.note}}</td>
+<td>{% for l in ['production','staging'] %}{% if labels.get(l) != v.version %}<form method="post" action="/admin/prompts/{{p.id}}/promote" class="inline"><input type="hidden" name="version" value="{{v.version}}"><input type="hidden" name="label" value="{{l}}"><button class="{{'' if l=='production' else 'ghost'}}">→ {{l}}</button></form> {% endif %}{% endfor %}</td></tr>{% endfor %}</table>
+<div class="grid2">
+<form method="post" action="/admin/prompts/{{p.id}}/versions" class="box"><h2 style="margin-top:0">New version</h2>
+<label>System message (use <code>{{ '{{variable}}' }}</code>)</label><textarea name="system" rows="8">{{ versions[0].messages[0].content if versions and versions[0].messages[0].role=='system' }}</textarea>
+<label>User message template (optional)</label><textarea name="user" rows="3">{% if versions %}{% for m in versions[0].messages if m.role=='user' %}{{m.content}}{% endfor %}{% endif %}</textarea>
+<label>Params (JSON)</label><textarea name="params" rows="2">{{ (versions[0].params if versions else {"temperature": 0})|tojson }}</textarea>
+<label>Note</label><input name="note" style="width:100%"><p><button>Save as v{{ (versions[0].version if versions else 0) + 1 }}</button></p></form>
+<form method="post" action="/admin/prompts/{{p.id}}/evals" class="box"><h2 style="margin-top:0">Run an eval</h2>
+<label>Dataset</label><select name="dataset_id">{% for d in datasets %}<option value="{{d.id}}">{{d.name}} ({{d.scorer}})</option>{% else %}<option disabled>No datasets for this team</option>{% endfor %}</select>
+<label>Versions</label>{% for v in versions[:6] %}<label style="display:inline-block;margin-right:10px"><input type="checkbox" name="versions" value="{{v.version}}" {{'checked' if loop.index<=2}}> v{{v.version}}</label>{% endfor %}
+<label>Models</label>{% for m in models %}<label style="display:inline-block;margin-right:10px"><input type="checkbox" name="models" value="{{m.id}}" {{'checked' if loop.index<=2}}> {{m.id}}</label>{% endfor %}
+<p><button>Start eval run</button></p>
+<h2>Recent runs</h2><table><tr><th>Run</th><th>Dataset</th><th>Versions</th><th>Models</th><th>Status</th></tr>
+{% for r in runs %}<tr><td><a href="/admin/evals/{{r.id}}">#{{r.id}}</a></td><td>{{r.dataset}}</td><td>{{r.versions|join(', ')}}</td><td>{{r.models|join(', ')}}</td><td><span class="pill {{'ok' if r.status=='done' else 'bad' if r.status=='failed' else 'warn'}}">{{r.status}}</span></td></tr>{% endfor %}</table></form>
+</div>
+{% endblock %}

@@ -93,7 +93,6 @@ CREATE TABLE IF NOT EXISTS eval_runs (
   models      text[] NOT NULL,
   status      text NOT NULL DEFAULT 'queued',              -- queued | running | done | failed
   error       text,
-  summary     jsonb,
   created_at  timestamptz NOT NULL DEFAULT now(),
   finished_at timestamptz
 );

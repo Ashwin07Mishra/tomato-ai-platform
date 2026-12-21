@@ -1,0 +1,35 @@
+{% extends "base.html" %}{% block body %}
+<h1>Dashboard</h1>
+<form method="get" style="margin-bottom:12px">
+{% for p in periods %}<button name="period" value="{{p}}" class="{{ '' if p==period else 'ghost' }}">{{p}}</button> {% endfor %}
+<select name="team" onchange="this.form.submit()"><option value="">All teams</option>{% for t in teams %}<option value="{{t.id}}" {{'selected' if t.id==team_id}}>{{t.name}}</option>{% endfor %}</select>
+<input type="hidden" name="period" value="{{period}}"></form>
+{% set t = s.totals %}
+<div class="cards">
+<div class="card"><div class="k">Requests</div><div class="v">{{ t.requests }}</div></div>
+<div class="card"><div class="k">p50 latency</div><div class="v">{{ t.p50|ms }}</div></div>
+<div class="card"><div class="k">p95 latency</div><div class="v">{{ t.p95|ms }}</div></div>
+<div class="card"><div class="k">Gateway overhead p95</div><div class="v">{{ t.overhead_p95|ms }}</div></div>
+<div class="card"><div class="k">Error rate (5xx)</div><div class="v">{{ t.error_rate|pct }}</div></div>
+<div class="card"><div class="k">Rejected (4xx: limits, policy)</div><div class="v">{{ t.reject_rate|pct }}</div></div>
+<div class="card"><div class="k">Spend</div><div class="v">{{ t.spend|inr }}</div></div>
+<div class="card"><div class="k">Tokens</div><div class="v">{{ "{:,}".format(t.tokens) }}</div></div>
+<div class="card"><div class="k">Cache hit rate</div><div class="v">{{ t.hit_rate|pct }}</div></div>
+<div class="card"><div class="k">Fallback rate</div><div class="v">{{ t.fallback_rate|pct }}</div></div>
+</div>
+<div class="grid2" style="margin-top:16px">
+<div class="box"><canvas id="lat" height="140"></canvas></div><div class="box"><canvas id="vol" height="140"></canvas></div>
+</div>
+<h2>Spend by team</h2>
+<table><tr><th>Team</th><th class="n">Requests</th><th class="n">Tokens</th><th class="n">Spend</th><th class="n">p50</th><th class="n">p95</th><th class="n">Error rate</th><th class="n">Cache hit</th><th></th></tr>
+{% for r in s.by_team %}<tr><td><a href="/admin/teams/{{r.id}}">{{r.name}}</a></td><td class="n">{{r.requests}}</td><td class="n">{{"{:,}".format(r.tokens or 0)}}</td><td class="n">{{r.spend|inr}}</td><td class="n">{{r.p50|ms}}</td><td class="n">{{r.p95|ms}}</td><td class="n">{{r.error_rate|pct}}</td><td class="n">{{r.hit_rate|pct}}</td><td><a href="/admin/traces?team={{r.id}}">traces</a></td></tr>
+{% else %}<tr><td colspan="9" class="mute">No traffic in this period.</td></tr>{% endfor %}</table>
+<h2>By provider / model</h2>
+<table><tr><th>Provider</th><th>Model</th><th class="n">Requests</th><th class="n">Spend</th><th class="n">p95</th><th class="n">Error rate</th></tr>
+{% for r in s.by_model %}<tr><td>{{r.provider}}</td><td>{{r.model}}</td><td class="n">{{r.requests}}</td><td class="n">{{r.spend|inr}}</td><td class="n">{{r.p95|ms}}</td><td class="n">{{r.error_rate|pct}}</td></tr>{% endfor %}</table>
+<script>
+const S={{ s.series|tojson }};const L=S.map(x=>x.t);
+new Chart(lat,{type:'line',data:{labels:L,datasets:[{label:'p50 ms',data:S.map(x=>x.p50),tension:.3},{label:'p95 ms',data:S.map(x=>x.p95),tension:.3}]},options:{plugins:{title:{display:true,text:'Latency'}}}});
+new Chart(vol,{data:{labels:L,datasets:[{type:'bar',label:'requests',data:S.map(x=>x.n),yAxisID:'y'},{type:'line',label:'error rate %',data:S.map(x=>x.err*100),yAxisID:'y1'},{type:'line',label:'spend ₹',data:S.map(x=>x.spend),yAxisID:'y1'}]},options:{plugins:{title:{display:true,text:'Volume, errors, spend'}},scales:{y1:{position:'right',grid:{display:false}}}}});
+</script>
+{% endblock %}

@@ -1,0 +1,8 @@
+{% extends "base.html" %}{% block body %}
+<h1>Prompt registry</h1>
+<table><tr><th>Team</th><th>Prompt</th><th>Description</th><th class="n">Latest</th><th class="n">Production</th></tr>
+{% for p in prompts %}<tr><td>{{p.team}}</td><td><a href="/admin/prompts/{{p.id}}"><b>{{p.name}}</b></a></td><td>{{p.description}}</td><td class="n">v{{p.latest or 0}}</td><td class="n">{% if p.production %}<span class="pill ok">v{{p.production}}</span>{% else %}–{% endif %}</td></tr>{% endfor %}</table>
+<h2>New prompt</h2>
+<form method="post" class="box" style="max-width:520px"><label>Team</label><select name="team_id">{% for t in teams %}<option value="{{t.id}}">{{t.name}}</option>{% endfor %}</select>
+<label>Name</label><input name="name" required><label>Description</label><input name="description" style="width:100%"><p><button>Create</button></p></form>
+{% endblock %}

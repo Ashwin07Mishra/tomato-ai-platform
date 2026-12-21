@@ -1,0 +1,9 @@
+{% extends "base.html" %}{% block body %}
+<h1>Teams</h1>
+<table><tr><th>Team</th><th>Policy</th><th class="n">RPM / key</th><th class="n">Budget (month)</th><th class="n">Spent (month)</th><th class="n">Tokens (month)</th><th class="n">Active keys</th><th class="n">Req 24h</th><th>Blocked topics</th></tr>
+{% for t in teams %}<tr><td><a href="/admin/teams/{{t.id}}">{{t.name}}</a></td><td><span class="pill">{{t.policy}}</span></td><td class="n">{{t.rpm or '∞'}}</td>
+<td class="n">{{ t.budget_inr|inr if t.budget_inr is not none else '∞' }}</td><td class="n">{{t.spend_inr|inr}}</td><td class="n">{{"{:,}".format(t.tokens)}}</td><td class="n">{{t.keys}}</td><td class="n">{{t.req_24h}}</td><td>{{ t.blocked_topics|join(', ') }}</td></tr>{% endfor %}</table>
+<h2>New team</h2>
+<form method="post" class="box" style="max-width:480px"><label>Name</label><input name="name" required><label>Default routing policy</label>
+<select name="policy">{% for p in policies %}<option>{{p}}</option>{% endfor %}</select> <button>Create</button></form>
+{% endblock %}

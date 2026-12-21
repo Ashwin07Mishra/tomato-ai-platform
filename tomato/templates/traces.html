@@ -1,0 +1,15 @@
+{% extends "base.html" %}{% block body %}
+<h1>Traces</h1>
+<form method="get" style="margin-bottom:10px"><select name="team"><option value="">All teams</option>{% for t in teams %}<option value="{{t.id}}" {{'selected' if t.id==f.team}}>{{t.name}}</option>{% endfor %}</select>
+<input name="session" placeholder="session" value="{{f.session or ''}}"> <input name="provider" placeholder="provider" value="{{f.provider or ''}}" size="10">
+<select name="status"><option value="">any status</option><option {{'selected' if f.status=='ok'}}>ok</option><option {{'selected' if f.status=='error'}}>error</option></select> <button>Filter</button></form>
+<table><tr><th>Time</th><th>Team</th><th>Status</th><th>Route → model</th><th class="n">Latency</th><th class="n">Overhead</th><th class="n">Tokens</th><th class="n">₹</th><th>Cache</th><th>Fallback</th><th>Prompt</th><th>PII</th><th>Session</th></tr>
+{% for r in rows %}<tr><td><a href="/admin/traces/{{r.id}}">{{r.ts.strftime('%m-%d %H:%M:%S')}}</a></td><td>{{r.team}}</td>
+<td><span class="pill {{'ok' if r.status<400 else 'warn' if r.status<500 else 'bad'}}">{{r.status}}</span></td>
+<td>{{r.route}} → {{r.provider or '–'}}/{{r.model or '–'}}{% if r.stream %} <span class="pill">stream</span>{% endif %}{% if r.error %}<br><span class="mute">{{r.error[:90]}}</span>{% endif %}</td>
+<td class="n">{{r.latency_ms|ms}}</td><td class="n">{{r.overhead_ms|ms}}</td><td class="n">{{r.prompt_tokens}}+{{r.completion_tokens}}</td><td class="n">{{"%.5f"|format(r.cost_inr)}}</td>
+<td>{% if r.cache=='hit' %}<span class="pill ok">hit</span>{% else %}<span class="mute">{{r.cache or ''}}</span>{% endif %}</td><td>{% if r.fallback %}<span class="pill warn">yes</span>{% endif %}</td>
+<td>{% if r.prompt_name %}{{r.prompt_name}} v{{r.prompt_version}}{% endif %}</td><td>{% if r.pii %}<span class="pill warn">{{ r.pii.keys()|join(',') }}</span>{% endif %}</td>
+<td>{% if r.session %}<a href="/admin/traces?session={{r.session}}">{{r.session[:12]}}</a>{% endif %}</td></tr>
+{% else %}<tr><td colspan="13" class="mute">No traces.</td></tr>{% endfor %}</table>
+{% endblock %}

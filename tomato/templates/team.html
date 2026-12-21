@@ -1,0 +1,39 @@
+{% extends "base.html" %}{% block body %}
+<h1>Team · {{ team.name }}</h1>
+{% if new_key %}<div class="flash"><b>New API key (shown once, copy it now):</b><br><code>{{ new_key }}</code></div>{% endif %}
+<div class="cards" style="margin-bottom:16px"><div class="card"><div class="k">Spent this month</div><div class="v">{{ usage.spend_inr|inr }}</div></div>
+<div class="card"><div class="k">Budget</div><div class="v">{{ team.budget_inr|inr if team.budget_inr is not none else '∞' }}</div></div>
+<div class="card"><div class="k">Tokens this month</div><div class="v">{{ "{:,}".format(usage.tokens) }}</div></div>
+<div class="card"><div class="k">Token budget</div><div class="v">{{ "{:,}".format(team.budget_tokens) if team.budget_tokens else '∞' }}</div></div></div>
+<div class="grid2">
+<form method="post" class="box"><h2 style="margin-top:0">Policy, budgets, guardrails</h2>
+<label>Default routing policy (used for <code>"model": "auto"</code> and unknown models)</label><select name="policy">{% for p in policies %}<option {{'selected' if p==team.policy}}>{{p}}</option>{% endfor %}</select>
+<label>Requests per minute per key (blank = unlimited)</label><input name="rpm" value="{{ team.rpm if team.rpm is not none else '' }}">
+<label>Monthly budget ₹ (blank = unlimited)</label><input name="budget_inr" value="{{ team.budget_inr if team.budget_inr is not none else '' }}">
+<label>Monthly token budget (blank = unlimited)</label><input name="budget_tokens" value="{{ team.budget_tokens if team.budget_tokens is not none else '' }}">
+<label>Blocked topics (comma separated)</label><input name="blocked_topics" style="width:100%" value="{{ team.blocked_topics|join(', ') }}">
+<label>Allowed models (none ticked = all)</label>{% for m in models %}<label style="display:inline-block;margin-right:10px"><input type="checkbox" name="allowed_models" value="{{m.id}}" {{'checked' if team.allowed_models and m.id in team.allowed_models}}> {{m.id}}</label>{% endfor %}
+<label><input type="checkbox" name="cache_enabled" {{'checked' if team.cache_enabled}}> Semantic cache enabled</label>
+<label>Cache similarity threshold</label><input name="cache_threshold" value="{{ team.cache_threshold }}"> <label>Cache TTL (s)</label><input name="cache_ttl_s" value="{{ team.cache_ttl_s }}">
+<label><input type="checkbox" name="pii_restore" {{'checked' if team.pii_restore}}> Restore redacted PII in responses to this team (provider and logs never see it)</label>
+<label>Shadow model (copy of live traffic, never returned)</label><select name="shadow_model"><option value="">none</option>{% for m in models %}<option {{'selected' if m.id==team.shadow_model}}>{{m.id}}</option>{% endfor %}</select>
+<label>Shadow sample rate (0–1)</label><input name="shadow_pct" value="{{ team.shadow_pct }}">
+<p><button>Save</button> <span class="mute">Reaches the gateway within ~10 s, no deploy.</span></p></form>
+<div>
+<div class="box"><h2 style="margin-top:0">API keys</h2>
+<table><tr><th>Prefix</th><th>Name</th><th class="n">RPM override</th><th>Created</th><th></th></tr>
+{% for k in keys %}<tr><td><code>{{k.prefix}}…</code></td><td>{{k.name}}</td><td class="n">{{k.rpm or '–'}}</td><td>{{k.created_at.strftime('%Y-%m-%d')}}</td>
+<td>{% if k.revoked %}<span class="pill bad">revoked</span>{% else %}<form method="post" action="/admin/keys/{{k.id}}/revoke" class="inline"><button class="ghost">Revoke</button></form>{% endif %}</td></tr>{% endfor %}</table>
+<form method="post" action="/admin/teams/{{team.id}}/keys" style="margin-top:8px"><input name="name" placeholder="key name"> <input name="rpm" placeholder="rpm override" size="10"> <button>Create key</button></form></div>
+<div class="box" style="margin-top:16px"><h2 style="margin-top:0">Routes</h2><p class="mute">Clients call a route by name: <code>"model": "support-chat"</code>.</p>
+<table><tr><th>Name</th><th>Policy</th><th>Model pool</th><th>A/B variants</th><th></th></tr>
+{% for r in routes %}<tr><td><b>{{r.name}}</b></td><td>{{r.policy}}</td><td>{{ (r.models or ['all'])|join(', ') }}</td><td>{% for v in r.variants or [] %}{{v.model}}:{{v.weight}} {% endfor %}</td>
+<td><form method="post" action="/admin/routes/{{r.id}}/delete" class="inline"><button class="ghost">Delete</button></form></td></tr>{% endfor %}</table>
+<form method="post" action="/admin/teams/{{team.id}}/routes" style="margin-top:8px"><label>Name</label><input name="name" required>
+<label>Policy</label><select name="policy">{% for p in policies %}<option>{{p}}</option>{% endfor %}</select>
+<label>Model pool (comma separated, blank = all)</label><input name="models" style="width:100%">
+<label>A/B variants (e.g. <code>gpt-4o-mini:50, llama-3.3-70b-versatile:50</code>)</label><input name="variants" style="width:100%">
+<p><button>Save route</button></p></form></div>
+</div></div>
+<p><a href="/admin/traces?team={{team.id}}">Traces for this team →</a> · <a href="/admin?team={{team.id}}">Dashboard for this team →</a></p>
+{% endblock %}

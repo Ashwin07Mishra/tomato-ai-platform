@@ -350,6 +350,7 @@ async def chat_completions(request: Request):
     if restore:
         resp = red.restore_completion(resp)
     hdrs = headers_for(res, trace["cache"])
+    hdrs["x-tomato-cost-inr"] = f"{spent['cost']:.6f}"
     if trace.get("schema_status"):
         hdrs["x-tomato-schema"] = trace["schema_status"]
     if stream:
