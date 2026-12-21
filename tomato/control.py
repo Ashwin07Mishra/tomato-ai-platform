@@ -108,7 +108,7 @@ async def stats(period: str, team_id: int | None = None) -> dict:
                percentile_cont(0.95) WITHIN GROUP (ORDER BY overhead_ms) FILTER (WHERE status = 200 AND NOT cache_hit) AS overhead_p95,
                coalesce(sum(cost_inr), 0) AS spend,
                coalesce(sum(prompt_tokens + completion_tokens), 0) AS tokens,
-               avg(cache_hit::int) FILTER (WHERE cache IN ('hit', 'miss')) AS hit_rate,
+               avg(cache_hit::int) FILTER (WHERE cache IN ('hit', 'miss', 'timeout')) AS hit_rate,
                avg(fallback::int) FILTER (WHERE status = 200) AS fallback_rate
         FROM traces WHERE {where}""", *args)
     by_team = await q.fetch(f"""
@@ -116,7 +116,7 @@ async def stats(period: str, team_id: int | None = None) -> dict:
                sum(tr.prompt_tokens + tr.completion_tokens) AS tokens, avg((tr.status >= 500)::int) AS error_rate,
                percentile_cont(0.5) WITHIN GROUP (ORDER BY tr.latency_ms) FILTER (WHERE tr.status = 200) AS p50,
                percentile_cont(0.95) WITHIN GROUP (ORDER BY tr.latency_ms) FILTER (WHERE tr.status = 200) AS p95,
-               avg(tr.cache_hit::int) FILTER (WHERE tr.cache IN ('hit','miss')) AS hit_rate
+               avg(tr.cache_hit::int) FILTER (WHERE tr.cache IN ('hit','miss','timeout')) AS hit_rate
         FROM traces tr JOIN teams t ON t.id = tr.team_id WHERE {where.replace('ts >', 'tr.ts >').replace('team_id =', 'tr.team_id =')}
         GROUP BY t.id, t.name ORDER BY spend DESC, requests DESC""", *args)
     by_model = await q.fetch(f"""

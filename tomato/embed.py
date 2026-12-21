@@ -1,6 +1,10 @@
-"""Local embeddings (fastembed / ONNX): no network hop or per-call cost on the hot path."""
+"""Local embeddings (fastembed / ONNX): no network hop or per-call cost on the hot path.
+
+Embeddings run in a process pool, not threads: tokenisation and numpy hold the GIL, and on threads they
+stalled the gateway's event loop under load (p95 overhead 110 ms -> see README load test)."""
 import asyncio
-from concurrent.futures import ThreadPoolExecutor
+import os
+from concurrent.futures import ProcessPoolExecutor
 from functools import lru_cache
 
 import numpy as np
@@ -8,26 +12,35 @@ import numpy as np
 from . import settings
 
 _model = None
-_pool = ThreadPoolExecutor(max_workers=4, thread_name_prefix="embed")
+_pool: ProcessPoolExecutor | None = None
+WORKERS = int(os.environ.get("EMBED_WORKERS", min(8, max(2, (os.cpu_count() or 4) // 2))))
 
 
-def load():
+def _load_model():
     global _model
     if _model is None:
         from fastembed import TextEmbedding
         _model = TextEmbedding(settings.EMBED_MODEL, threads=1)
-        _embed_sync("warmup")
 
 
 @lru_cache(maxsize=8192)
 def _embed_sync(text: str) -> np.ndarray:
+    _load_model()
     v = next(iter(_model.embed([text])))
-    return v / (np.linalg.norm(v) or 1.0)
+    return (v / (np.linalg.norm(v) or 1.0)).astype(np.float32)
+
+
+def load():
+    """Start the pool and load the model in every worker (called at startup, off the request path)."""
+    global _pool
+    if _pool is None:
+        _pool = ProcessPoolExecutor(max_workers=WORKERS, initializer=_load_model)
+        list(_pool.map(_embed_sync, [f"warmup {i}" for i in range(WORKERS * 2)]))
 
 
 async def embed(text: str) -> np.ndarray:
-    if _model is None:
-        await asyncio.get_running_loop().run_in_executor(_pool, load)
+    if _pool is None:
+        await asyncio.get_running_loop().run_in_executor(None, load)
     return await asyncio.get_running_loop().run_in_executor(_pool, _embed_sync, text)
 
 

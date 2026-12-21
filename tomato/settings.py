@@ -12,4 +12,4 @@ ADMIN_USER = e("ADMIN_USER", "admin")
 ADMIN_PASSWORD = e("ADMIN_PASSWORD", "admin")
 SECRET_KEY = e("SECRET_KEY", "dev-secret-change-me")
 GATEWAY_URL = e("GATEWAY_URL", "http://127.0.0.1:8000")
-EMBED_MODEL = e("EMBED_MODEL", "BAAI/bge-small-en-v1.5")
+EMBED_MODEL = e("EMBED_MODEL", "sentence-transformers/all-MiniLM-L6-v2")  # 6 layers: ~2x faster than bge-small, see README

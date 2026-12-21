@@ -8,6 +8,7 @@ import asyncio
 import json
 import random
 import secrets
+import sys
 import time
 import uuid
 from contextlib import asynccontextmanager
@@ -24,6 +25,9 @@ from .resilience import TTFT_TIMEOUT, AllFailed, breakers, call_with_fallback, c
 
 @asynccontextmanager
 async def lifespan(app):
+    # The embedding pool's result thread needs the GIL from a busy event loop; the default 5 ms switch interval
+    # added up to ~20 ms per embedding under load. 1 ms keeps cache lookups inside their budget.
+    sys.setswitchinterval(0.001)
     await db.connect()
     await asyncio.get_running_loop().run_in_executor(None, embed.load)
     yield
@@ -164,8 +168,13 @@ async def chat_completions(request: Request):
     safe = red.messages(messages)
     trace["pii"] = dict(red.counts) or None
     trace["request"] = safe[-20:]
+    text = last_user_text(safe)
+    use_cache = team["cache_enabled"] and request.headers.get("x-tomato-cache", "").lower() not in ("off", "no", "0", "bypass")
+    cacheable = use_cache and bool(text) and cache.eligible(body, safe, red.found)
+    # one embedding per request, shared by the topic policy, the semantic cache and the (async) cache write
+    vec = asyncio.ensure_future(embed.embed(text[:2000])) if text and team["blocked_topics"] else None
     if team["blocked_topics"]:
-        topic, how = await blocked_topic(team["blocked_topics"], last_user_text(safe), judge_topic)
+        topic, how = await blocked_topic(team["blocked_topics"], text, vec, judge_topic)
         if topic:
             return fail(400, f"This request touches a blocked topic for your team: '{topic}'.", "invalid_request_error",
                         "blocked_topic", topic=topic, detection=how)
@@ -173,13 +182,18 @@ async def chat_completions(request: Request):
     include_usage = bool((body.get("stream_options") or {}).get("include_usage"))
     restore = red.found and team["pii_restore"]
 
-    # -- semantic cache
-    use_cache = team["cache_enabled"] and request.headers.get("x-tomato-cache", "").lower() not in ("off", "no", "0", "bypass")
-    if use_cache and cache.eligible(body, safe, red.found):
-        text = last_user_text(safe)
+    # -- semantic cache (an optimisation, so it gets a latency budget: a slow lookup counts as a miss)
+    if cacheable:
         scope_h, guard_s = cache.scope(trace["route"], safe, body), cache.guard(text)
-        hit, sim = await cache.lookup(team, scope_h, guard_s, text)
-        trace["cache"] = "hit" if hit else "miss"
+        hit, sim = await cache.lookup_exact(cache.exact_key(team["id"], scope_h, guard_s, text)), 1.0
+        if not hit:
+            vec = vec or asyncio.ensure_future(embed.embed(text[:2000]))
+            try:
+                hit, sim = await asyncio.wait_for(cache.lookup(team, scope_h, guard_s, vec), cache.BUDGET_S)
+            except asyncio.TimeoutError:
+                trace["cache"] = "timeout"
+                vec.cancel()  # still queued? drop it: under a burst we shed embedding work instead of queueing it
+        trace["cache"] = "hit" if hit else trace["cache"] if trace["cache"] == "timeout" else "miss"
         if hit:
             hit = {**hit, "id": "chatcmpl-" + uuid.uuid4().hex[:24], "created": int(time.time())}
             hit["usage"] = {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0}
@@ -286,8 +300,8 @@ async def chat_completions(request: Request):
                 traces.background(limits.charge(team["id"], cost, pt + ct))
                 resp = {"id": first.get("id"), "object": "chat.completion", "created": first.get("created"), "model": m.id,
                         "choices": [{"index": 0, "message": msg, "finish_reason": finish_reason}], "usage": usage}
-                if trace["cache"] == "miss" and not error and cache.storable(resp):
-                    traces.background(cache.store(team, scope_h, guard_s, text, resp))
+                if trace["cache"] in ("miss", "timeout") and not error and cache.storable(resp):
+                    traces.background(cache.enqueue_store(team, scope_h, guard_s, text, vec, resp))
                 if team["shadow_model"] and random.random() < team["shadow_pct"] and not error:
                     traces.background(run_shadow(team, trace["id"], m, resp, trace["provider_ms"], cost, upstream_body(body, safe, None, m)))
 
@@ -343,8 +357,8 @@ async def chat_completions(request: Request):
     finish(200, prompt_tokens=spent["pt"], completion_tokens=spent["ct"], cost_inr=spent["cost"],
            response={**out_msg, "content": red.text(out_msg.get("content") or "")})
     traces.background(limits.charge(team["id"], spent["cost"], spent["pt"] + spent["ct"]))
-    if trace["cache"] == "miss" and cache.storable(resp):
-        traces.background(cache.store(team, scope_h, guard_s, text, json.loads(json.dumps(resp))))
+    if trace["cache"] in ("miss", "timeout") and cache.storable(resp):
+        traces.background(cache.enqueue_store(team, scope_h, guard_s, text, vec, json.loads(json.dumps(resp))))
     if team["shadow_model"] and random.random() < team["shadow_pct"]:
         traces.background(run_shadow(team, trace["id"], m, resp, trace["provider_ms"], spent["cost"], upstream_body(body, safe, schema, m)))
     if restore:

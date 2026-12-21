@@ -147,12 +147,15 @@ def test_json_schema_repair():
 def test_semantic_cache_hit_guard_and_isolation():
     a, b = team(), team()
     q = f"What is the refund policy for order {uuid.uuid4().int % 10**6}?"
-    assert chat(a, q).headers["x-tomato-cache"] == "miss"
-    time.sleep(0.5)  # cache write is async
-    r = chat(a, q.replace("What is the", "what's the"))
-    assert r.headers["x-tomato-cache"] == "hit"
-    assert chat(a, q.replace("order ", "order 9")).headers["x-tomato-cache"] == "miss"   # different number
-    assert chat(b, q).headers["x-tomato-cache"] == "miss"                                # other team
+    assert chat(a, q).headers["x-tomato-cache"] in ("miss", "timeout")
+    time.sleep(1)  # the cache write is indexed asynchronously by the worker
+    assert chat(a, q).headers["x-tomato-cache"] == "hit"                                  # tier 1: exact
+    para = q.replace("What is the", "what's the")
+    states = [chat(a, para).headers["x-tomato-cache"] for _ in range(2)]                  # tier 2: semantic
+    assert "hit" in states, states                                                        # (a lookup over budget is a 'timeout')
+    assert chat(a, q.replace("order ", "order 9")).headers["x-tomato-cache"] != "hit"     # different number
+    assert chat(a, q.replace("What is", "What is not")).headers["x-tomato-cache"] != "hit"  # negation
+    assert chat(b, q).headers["x-tomato-cache"] != "hit"                                  # other team
     assert chat(a, q, headers={"X-Tomato-Cache": "off"}).headers["x-tomato-cache"] == "off"
 
 

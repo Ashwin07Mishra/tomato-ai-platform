@@ -10,6 +10,7 @@ export DATABASE_URL=${DATABASE_URL:-postgresql://tomato:tomato@127.0.0.1:5433/to
 export REDIS_URL=${REDIS_URL:-redis://127.0.0.1:6380/0}
 export GATEWAY_URL=${GATEWAY_URL:-http://127.0.0.1:8000}
 export EVAL_HOOKS=${EVAL_HOOKS:-1}
+export EMBED_WORKERS=${EMBED_WORKERS:-2}
 [ "${MOCK:-0}" = 1 ] && export MOCK_LLM_URL=http://127.0.0.1:9000/v1
 
 stop() { for f in .run/*.pid; do [ -f "$f" ] && kill "$(cat "$f")" 2>/dev/null; rm -f "$f"; done; true; }
@@ -23,7 +24,7 @@ case "${1:-start}" in
       docker run -d --name tomato-pg -e POSTGRES_USER=tomato -e POSTGRES_PASSWORD=tomato -e POSTGRES_DB=tomato -p 127.0.0.1:5433:5432 pgvector/pgvector:pg16
       docker run -d --name tomato-redis -p 127.0.0.1:6380:6379 redis:7-alpine; sleep 3; }
     [ "${MOCK:-0}" = 1 ] && run mock uv run uvicorn tomato.mock_llm:app --port 9000 --log-level warning
-    run gateway uv run uvicorn tomato.gateway:app --port 8000 --workers ${GATEWAY_WORKERS:-1} --log-level warning
+    run gateway uv run uvicorn tomato.gateway:app --port 8000 --workers ${GATEWAY_WORKERS:-4} --log-level warning
     run control uv run uvicorn tomato.control:app --port 8001 --log-level warning
     run worker  uv run python -m tomato.worker
     for i in $(seq 1 60); do curl -sf localhost:8000/healthz >/dev/null && break; sleep 1; done

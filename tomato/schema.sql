@@ -10,7 +10,7 @@ CREATE TABLE IF NOT EXISTS teams (
   budget_tokens   bigint,                                  -- monthly, NULL = unlimited
   blocked_topics  text[] NOT NULL DEFAULT '{}',
   cache_enabled   boolean NOT NULL DEFAULT true,
-  cache_threshold real NOT NULL DEFAULT 0.93,
+  cache_threshold real NOT NULL DEFAULT 0.92,
   cache_ttl_s     int NOT NULL DEFAULT 3600,
   pii_restore     boolean NOT NULL DEFAULT true,           -- put original PII back into the response to the (trusted) caller
   shadow_model    text,
@@ -147,7 +147,7 @@ CREATE TABLE IF NOT EXISTS traces (
   provider_ms       real,
   overhead_ms       real,                                  -- latency minus time spent waiting on providers
   cache_hit         boolean NOT NULL DEFAULT false,
-  cache             text,                                  -- hit | miss | skip (ineligible) | off
+  cache             text,                                  -- hit | miss | timeout (lookup over budget) | skip (ineligible) | off
   fallback          boolean NOT NULL DEFAULT false,
   attempts          jsonb,
   prompt_name       text,

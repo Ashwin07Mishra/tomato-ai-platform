@@ -1,5 +1,6 @@
-"""Trace pipeline consumer: Redis Stream "traces" -> Postgres, in batches. Off the hot path entirely.
-At-least-once: rows are acked after the insert; redelivered duplicates are dropped by the primary key."""
+"""Async pipeline consumer, off the hot path entirely:
+  stream "traces"      -> Postgres traces, in batches. At-least-once; redelivered duplicates are dropped by the primary key.
+  stream "cache_index" -> embed (if the gateway did not already) + insert into the semantic cache."""
 import asyncio
 import json
 import logging
@@ -9,7 +10,7 @@ from datetime import datetime
 
 from redis.exceptions import ResponseError
 
-from . import cache, db
+from . import cache, db, embed
 from .traces import STREAM
 
 GROUP = "writers"
@@ -47,14 +48,28 @@ async def flush(entries):
     return len(rows)
 
 
+async def index_cache(entries):
+    async def one(msg_id, fields):
+        try:
+            p = json.loads(fields["c"])
+            vec = p["vec"] if p.get("vec") else (await embed.embed(p["text"])).tolist()
+            await cache.store(p, vec)
+        except Exception as e:
+            log.warning("cache index failed %s: %s", msg_id, e)
+    await asyncio.gather(*(one(m, f) for m, f in entries))
+    if entries:
+        await db.redis.xack(cache.INDEX_STREAM, GROUP, *[m for m, _ in entries])
+
+
 async def main():
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
     await db.connect(max_size=4)
-    try:
-        await db.redis.xgroup_create(STREAM, GROUP, id="0", mkstream=True)
-    except ResponseError as e:
-        if "BUSYGROUP" not in str(e):
-            raise
+    for stream in (STREAM, cache.INDEX_STREAM):
+        try:
+            await db.redis.xgroup_create(stream, GROUP, id="0", mkstream=True)
+        except ResponseError as e:
+            if "BUSYGROUP" not in str(e):
+                raise
     me = f"writer-{os.getpid()}"
     # pick up anything a crashed writer read but never acked
     _, claimed, *_ = await db.redis.xautoclaim(STREAM, GROUP, me, min_idle_time=30_000, start_id="0-0", count=1000)
@@ -62,9 +77,9 @@ async def main():
         log.info("recovered %d pending traces", await flush(claimed))
     tick = 0
     while True:
-        resp = await db.redis.xreadgroup(GROUP, me, {STREAM: ">"}, count=500, block=1000)
-        for _, entries in resp or []:
-            await flush(entries)
+        resp = await db.redis.xreadgroup(GROUP, me, {STREAM: ">", cache.INDEX_STREAM: ">"}, count=500, block=1000)
+        for stream, entries in resp or []:
+            await (flush(entries) if stream == STREAM else index_cache(entries))
         tick += 1
         if tick % 600 == 0:
             await cache.purge_expired()

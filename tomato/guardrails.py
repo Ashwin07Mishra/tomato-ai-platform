@@ -1,4 +1,5 @@
 """PII redaction (before the provider and before logs), blocked topics, JSON-schema output validation."""
+import asyncio
 import json
 import re
 from collections import Counter
@@ -124,10 +125,10 @@ def last_user_text(messages: list[dict]) -> str:
     return ""
 
 
-TOPIC_BLOCK, TOPIC_GREY = 0.70, 0.53  # bge-small cosine: on-topic 0.55-0.72, off-topic 0.46-0.51 (see tests/test_units.py)
+TOPIC_BLOCK, TOPIC_GREY = 0.33, 0.13  # MiniLM cosine vs "a question about <topic>": off-topic support messages <= 0.19, on-topic 0.10-0.48
 
 
-async def blocked_topic(topics: list[str], text: str, judge) -> tuple[str | None, str]:
+async def blocked_topic(topics: list[str], text: str, vec, judge) -> tuple[str | None, str]:
     """Returns (topic, how). Keyword match first, then embedding similarity; only the grey zone pays for an LLM judge."""
     from .embed import embed, cos
     if not topics or not text.strip():
@@ -136,7 +137,7 @@ async def blocked_topic(topics: list[str], text: str, judge) -> tuple[str | None
     for t in topics:
         if re.search(r"\b" + re.escape(t.lower()), low):
             return t, "keyword"
-    q = await embed(text[:2000])
+    q = await asyncio.shield(vec)
     best_t, best = None, -1.0
     for t in topics:
         s = cos(q, await embed(f"a question about {t}"))
