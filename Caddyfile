@@ -1,0 +1,20 @@
+{$DOMAIN} {
+	encode gzip
+	# data plane; flush immediately so SSE streams are not buffered
+	@gateway path /v1/* /api/eval/* /api/gateway/* /healthz
+	handle @gateway {
+		reverse_proxy gateway:8000 {
+			flush_interval -1
+		}
+	}
+	redir /agent /agent/
+	handle_path /agent/* {
+		reverse_proxy agent:8002
+	}
+	handle /mcp* {
+		reverse_proxy mcp:8003
+	}
+	handle {
+		reverse_proxy control:8001
+	}
+}

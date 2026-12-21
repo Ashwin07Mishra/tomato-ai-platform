@@ -1,0 +1,8 @@
+.venv
+.run
+.git
+.env
+**/__pycache__
+agent/orders.db
+.pytest_cache
+.okf

@@ -1,0 +1,78 @@
+# One VM, all services. `docker compose up -d --build`, then open https://$DOMAIN/admin
+x-app: &app
+  build: .
+  image: tomato-platform
+  restart: unless-stopped
+  env_file: .env
+  environment:
+    DATABASE_URL: postgresql://tomato:${POSTGRES_PASSWORD}@postgres:5432/tomato
+    REDIS_URL: redis://redis:6379/0
+    GATEWAY_URL: http://gateway:8000
+  depends_on:
+    postgres: { condition: service_healthy }
+    redis: { condition: service_started }
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    environment: { POSTGRES_USER: tomato, POSTGRES_PASSWORD: "${POSTGRES_PASSWORD}", POSTGRES_DB: tomato }
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U tomato"], interval: 3s, retries: 20 }
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
+    volumes: [redisdata:/data]
+
+  gateway:            # data plane: the only service on the LLM hot path
+    <<: *app
+    command: ["uvicorn", "tomato.gateway:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "${GATEWAY_WORKERS:-4}"]
+
+  control:            # control plane + admin UI + dashboard
+    <<: *app
+    command: ["uvicorn", "tomato.control:app", "--host", "0.0.0.0", "--port", "8001"]
+
+  worker:             # async pipeline: traces -> Postgres, cache indexing
+    <<: *app
+    command: ["python", "-m", "tomato.worker"]
+
+  seed:               # one-shot demo data
+    <<: *app
+    restart: "no"
+    command: ["python", "-m", "tomato.seed"]
+
+  evals:              # eval runner (background jobs)
+    <<: *app
+    command: ["python", "-m", "tomato.evals"]
+    depends_on: [gateway, seed]
+
+  agent:              # reference refund agent, talks to LLMs only through the gateway
+    <<: *app
+    command: ["uvicorn", "agent.app:app", "--host", "0.0.0.0", "--port", "8002"]
+    environment:
+      DATABASE_URL: postgresql://tomato:${POSTGRES_PASSWORD}@postgres:5432/tomato
+      GATEWAY_URL: http://gateway:8000
+      ORDERS_DB: /data/orders.db
+    volumes: [agentdata:/data]
+    depends_on: [gateway, seed]
+
+  mcp:                # MCP server over the platform (bonus), streamable HTTP behind MCP_TOKEN
+    <<: *app
+    command: ["python", "-m", "tomato.mcp_server", "--http"]
+
+  mock:               # fake upstream, only for load tests: `docker compose --profile mock up -d` and set MOCK_LLM_URL
+    <<: *app
+    profiles: [mock]
+    command: ["uvicorn", "tomato.mock_llm:app", "--host", "0.0.0.0", "--port", "9000"]
+
+  caddy:              # TLS + one public URL for everything
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment: { DOMAIN: "${DOMAIN:-localhost}" }
+    volumes: [./Caddyfile:/etc/caddy/Caddyfile:ro, caddydata:/data]
+    depends_on: [gateway, control, agent]
+
+volumes: { pgdata: {}, redisdata: {}, caddydata: {}, agentdata: {} }
