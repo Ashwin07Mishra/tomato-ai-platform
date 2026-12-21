@@ -2,6 +2,10 @@
 
 Brief: [problem-statement.md](problem-statement.md) · Deliverables: [submission-checklist.md](submission-checklist.md)
 
+> **Status (2026-12-21):** steps 1–8 and 10–19 built and tested locally against the mock upstream (24 tests, load test done).
+> Step 9 (Anthropic adapter) dropped for now. Step 20: Docker image, compose and Caddy written; image verified. **Blocked on
+> the inputs in section 5:** real provider keys, a deploy target, and the go-ahead for the public GitHub repo.
+
 ## 1. Stack (decided)
 
 | Concern | Choice | Why |

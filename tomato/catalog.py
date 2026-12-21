@@ -10,7 +10,6 @@ PROVIDERS = {
     "gemini": dict(kind="openai", base="https://generativelanguage.googleapis.com/v1beta/openai", key_env="GEMINI_API_KEY",
                    drop={"user", "seed", "parallel_tool_calls", "presence_penalty", "frequency_penalty", "logprobs"}),
     "openrouter": dict(kind="openai", base="https://openrouter.ai/api/v1", key_env="OPENROUTER_API_KEY"),
-    "anthropic": dict(kind="anthropic", base="https://api.anthropic.com/v1", key_env="ANTHROPIC_API_KEY"),
     # Two names on the same fake upstream so fallback and chaos are testable offline.
     "mock": dict(kind="openai", base_env="MOCK_LLM_URL"),
     "mockalt": dict(kind="openai", base_env="MOCK_LLM_URL"),
@@ -50,7 +49,6 @@ MODELS = [
     Model("llama-3.3-70b-versatile", "groq", "llama-3.3-70b-versatile", 0.59, 0.79, 8, "large", 600),
     Model("gemini-2.5-flash-lite", "gemini", "gemini-2.5-flash-lite", 0.10, 0.40, 6, "small", 700),
     Model("gemini-2.5-flash", "gemini", "gemini-2.5-flash", 0.30, 2.50, 8, "large", 1500),
-    Model("claude-haiku", "anthropic", "claude-haiku-4-5", 1.00, 5.00, 8, "large", 1000),
     Model("mock-fast", "mock", "mock-fast", 0.01, 0.02, 3, "small", 100),
     Model("mock-smart", "mockalt", "mock-smart", 0.50, 1.00, 9, "large", 300),
 ]

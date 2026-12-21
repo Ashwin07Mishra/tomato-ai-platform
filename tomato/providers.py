@@ -85,11 +85,11 @@ def normalize_completion(resp: dict, model: Model) -> dict:
 
 # ---------------------------------------------------------------- OpenAI-compatible (OpenAI, Groq, Gemini, OpenRouter, mock)
 
-async def openai_complete(model: Model, body: dict, extra_headers: dict) -> dict:
+async def openai_complete(model: Model, body: dict, extra_headers: dict | None = None) -> dict:
     conf = provider_conf(model.provider)
     try:
         r = await client.post(f"{conf['base']}/chat/completions", json=_payload(model, body, conf.get("drop", set())),
-                              headers={"Authorization": f"Bearer {conf['key']}", **extra_headers})
+                              headers={"Authorization": f"Bearer {conf['key']}", **(extra_headers or {})})
     except httpx.HTTPError as e:
         raise ProviderError(0, f"{type(e).__name__}: {e}") from None
     if r.status_code >= 400:
@@ -97,14 +97,14 @@ async def openai_complete(model: Model, body: dict, extra_headers: dict) -> dict
     return normalize_completion(r.json(), model)
 
 
-async def openai_stream(model: Model, body: dict, extra_headers: dict) -> AsyncIterator[dict]:
+async def openai_stream(model: Model, body: dict, extra_headers: dict | None = None) -> AsyncIterator[dict]:
     conf = provider_conf(model.provider)
     payload = _payload(model, body, conf.get("drop", set()))
     payload["stream"] = True
     payload["stream_options"] = {"include_usage": True}  # usage = provider's own token counts
     try:
         async with client.stream("POST", f"{conf['base']}/chat/completions", json=payload,
-                                 headers={"Authorization": f"Bearer {conf['key']}", **extra_headers}) as r:
+                                 headers={"Authorization": f"Bearer {conf['key']}", **(extra_headers or {})}) as r:
             if r.status_code >= 400:
                 raise _error_from(r, await r.aread())
             async for line in r.aiter_lines():
@@ -121,15 +121,7 @@ async def openai_stream(model: Model, body: dict, extra_headers: dict) -> AsyncI
         raise ProviderError(0, f"{type(e).__name__}: {e}") from None
 
 
-async def complete(model: Model, body: dict, extra_headers: dict | None = None) -> dict:
-    if model.provider == "anthropic":
-        from . import anthropic
-        return await anthropic.complete(model, body)
-    return await openai_complete(model, body, extra_headers or {})
-
-
-def stream(model: Model, body: dict, extra_headers: dict | None = None) -> AsyncIterator[dict]:
-    if model.provider == "anthropic":
-        from . import anthropic
-        return anthropic.stream(model, body)
-    return openai_stream(model, body, extra_headers or {})
+# ponytail: every enabled provider speaks the OpenAI wire format today. A native adapter (e.g. Anthropic Messages)
+# plugs in here as another complete/stream pair once a provider needs it.
+complete = openai_complete
+stream = openai_stream

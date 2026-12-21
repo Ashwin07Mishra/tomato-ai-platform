@@ -1,36 +1,44 @@
 ---
 type: Project
 title: Tomato AI Platform
-description: Internal OpenAI-compatible LLM gateway for Tomato's 40 product teams, with routing, budgets, caching, guardrails, prompt registry, evals and tracing.
+description: Internal OpenAI-compatible LLM gateway for Tomato's 40 product teams, with routing, budgets, caching, guardrails, prompt registry, evals, tracing and a reference refund agent.
 tags: [llm, gateway, platform]
-generated: { by: claude-code/claude-haiku-5-5, at: 2026-12-21T00:00:00Z }
+generated: { by: claude-code/claude-opus-5-5, at: 2026-12-21T09:30:00Z }
 status: draft
 ---
 
 ## Goal
 
-Build an internal AI platform: an OpenAI-compatible gateway (`POST /v1/chat/completions`) that all 40 teams call instead of 5 LLM providers directly. Then prove it by running a refund-resolution agent through it.
-
-Full brief: [problem statement](../problem-statement.md).
+One OpenAI-compatible gateway (`POST /v1/chat/completions`) that all teams call instead of 5 LLM providers directly, proven by a refund-resolution agent running on it. Full brief: [problem statement](../problem-statement.md). Deliverables: [submission checklist](../submission-checklist.md). Build plan: [PLAN.md](../PLAN.md).
 
 ## Stack
 
-Not chosen yet. Brief allows any stack; suggested Go/Node/Python gateway, Postgres control plane, Redis limits and cache, pgvector or Qdrant, ClickHouse/Postgres/OpenSearch traces, and a queue (Redis Streams/Kafka/SQS). At least 2 real LLM providers.
+Python 3.12 + FastAPI/uvicorn (uv-managed), Postgres 16 + pgvector, Redis 7 (Lua limits, Streams queue), fastembed all-MiniLM-L6-v2 (local ONNX), Jinja2 admin UI + Chart.js, Caddy, docker compose. See [stack decision](/decisions/stack.md).
+
+## How to run / test
+
+- Infra containers: `tomato-pg` (pgvector, host port 5433) and `tomato-redis` (host port 6380); `scripts/dev.sh start` creates/starts them.
+- `MOCK=1 scripts/dev.sh start` runs everything with the fake upstream as providers `mock`/`mockalt`; `scripts/dev.sh stop`.
+- Ports: gateway 8000, control 8001 (`/admin`, local login admin/admin), agent 8002, mock 9000, MCP 8003.
+- `uv run pytest` (needs the mock stack running), `uv run python -m agent.orders`, `uv run python loadtest/run.py`.
+- Deploy: `docker compose up -d --build` with `.env` from `.env.example`.
 
 ## Constraints
 
-- Hot path is the gateway only; trace writes must be async (queue), never blocking a request.
-- Chaos header `X-Tomato-Chaos: fail-provider=<name>` must make the named provider count as failing for that request, and requests must still succeed.
-- Test hooks must exist exactly as specified (`POST /api/eval/team`, `GET /api/eval/providers`), enabled by an env flag.
-- Unknown model names (e.g. `"model": "auto"`) route by the team's policy.
-- GitHub repo must be public and created after the brief unlocks.
-- Submission deliverables (public repo with commits across 5 days, no secrets in history, live link working in incognito, README with setup/.env.example/test logins/feature status/AI usage log, ARCHITECTURE.md with diagram/data model/trade-offs, exact endpoint and tool names): tracked in [submission checklist](../submission-checklist.md).
+- Chaos header `X-Tomato-Chaos: fail-provider=<name>` and test hooks `POST /api/eval/team`, `GET /api/eval/providers` must stay exactly as specified (EVAL_HOOKS=1).
+- Unknown model names (`auto`) route by team policy.
+- Public GitHub repo created after the brief unlocks; commits spread over the 5 days; no secrets in history.
 
-## Current state
+## Current state (2026-12-21)
 
-- Brief saved. No code yet.
+- Everything in PLAN.md built and tested locally on the mock upstream: 24 tests pass, load test p95 overhead 47 ms (cache on, worst case) / 10 ms (cache off).
+- Not yet run against real providers (no keys in env). Model names in `tomato/catalog.py` (Groq, Gemini, OpenAI) are unverified.
+- Anthropic native adapter not built (removed from the catalog).
+- No deployment yet; `docker compose` itself not verified locally (compose plugin missing, install was blocked).
+- Local git repo has commits; no GitHub remote yet.
 
 ## Next steps
 
-- Decide stack and repo layout.
-- Scaffold gateway with OpenAI-compatible endpoint, then routing/fallback, then budgets, cache, guardrails, registry/evals, tracing.
+1. Get ≥2 provider keys into `.env`; verify model names via each provider's `/models`; run the agent end to end and the v1-vs-v2 eval on real models.
+2. Choose a deploy target, deploy with compose + Caddy, fill live URL and admin password in README.
+3. Create the public GitHub repo (with the user's OK) and push.

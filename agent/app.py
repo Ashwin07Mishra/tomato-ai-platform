@@ -93,7 +93,7 @@ async def reset(request: Request):
 async def list_all():
     with orders.conn() as c:
         rows = c.execute("""SELECT o.id, cu.name, cu.email, cu.phone, o.restaurant, o.total, o.delivered_at,
-                                   o.actual_min - o.promised_min AS minutes_late FROM orders o JOIN customers cu ON cu.id=o.customer_id ORDER BY o.id""").fetchall()
+                                   max(0, o.actual_min - o.promised_min) AS minutes_late FROM orders o JOIN customers cu ON cu.id=o.customer_id ORDER BY o.id""").fetchall()
         return [dict(r) for r in rows]
 
 

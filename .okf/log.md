@@ -1,4 +1,7 @@
 ## 2026-12-21
 
+* **Update**: Wrote PLAN.md and built the whole platform locally: gateway (streaming, tools, policies, fallback, breaker, chaos), budgets/RPM, PII/topics/schema guardrails, two-tier semantic cache, async trace pipeline, control plane + dashboard, prompt registry + eval runner, refund agent, MCP server, Docker/compose/Caddy, README and ARCHITECTURE. 24 tests pass on the mock upstream.
+* **Update**: Load test p95 gateway overhead 47 ms (cache on) / 10 ms (cache off) after fixing embedding hot-path contention; see [gotcha](/gotchas/embedding-hot-path.md).
+* **Update**: Blocked on the user for: real provider keys, deploy target, approval to create the public GitHub repo. The Anthropic adapter was dropped for now.
 * **Update**: Saved the submission checklist to `submission-checklist.md` (public repo, 5-day commit history, no secrets, live link, README and ARCHITECTURE.md contents, exact endpoint names) and linked it from the project note.
 * **Update**: Saved the Tomato AI Platform problem statement to `problem-statement.md` and created the initial `.okf/` bundle (`index.md`, `project.md`, this log). No code yet.

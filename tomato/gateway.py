@@ -85,7 +85,7 @@ async def judge_topic(topic: str, text: str) -> bool:
 def upstream_body(body: dict, messages: list[dict], schema: dict | None, model: catalog.Model) -> dict:
     out = {**body, "messages": messages}
     if schema is not None and not model.json_schema:  # emulate json_schema: instruction + json_object mode
-        out["response_format"] = {"type": "json_object"} if model.provider != "anthropic" else None
+        out["response_format"] = {"type": "json_object"}
         out["messages"] = [{"role": "system", "content": "Reply with a single JSON object, no prose, that validates "
                                                          "against this JSON schema:\n" + json.dumps(schema)}] + messages
     return out
