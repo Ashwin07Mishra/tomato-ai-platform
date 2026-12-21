@@ -88,15 +88,16 @@ Needs Docker (for Postgres+pgvector and Redis) and [uv](https://docs.astral.sh/u
 uv sync
 cp .env.example .env               # provider keys
 scripts/dev.sh start               # gateway :8000, control :8001/admin, agent :8002
-MOCK=1 scripts/dev.sh start        # same, plus the fake upstream as providers "mock" and "mockalt" (offline)
+MOCK=1 scripts/dev.sh start        # same, plus the fake upstream as providers "mock" and "mockalt"
+OFFLINE=1 scripts/dev.sh start     # only the fake upstream (no keys needed)
 scripts/dev.sh stop
 ```
 
 ### Tests
 
 ```bash
-MOCK=1 scripts/dev.sh start
-uv run pytest                      # 24 tests: units + integration against the running stack (mock upstream)
+OFFLINE=1 scripts/dev.sh start     # mock providers only (deterministic), real keys ignored
+uv run pytest                      # 25 tests: units + integration against the running stack (mock upstream)
 uv run python -m agent.orders      # refund policy self-check
 uv run python loadtest/run.py --concurrency 50 --requests 1000
 ```

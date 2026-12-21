@@ -43,11 +43,12 @@ DATASET = [
     ("Order value ₹2,600: one item missing (raita).", "escalate"),
 ]
 
+AMOUNT_RULE = "\n- Refund exactly max_refund_inr from check_refund_eligibility (never less, never more) unless the customer asks for less."
 AGENT_SYSTEM = """You are Tomato's refund resolution agent. You help customers with problems on food delivery orders.
 Rules:
 - Always look up the order with get_order before deciding anything. If the customer has no order id, use list_orders with their email or phone.
 - Call check_refund_eligibility before any refund, and never refund more than it allows.
-- Issue refunds with issue_refund only after eligibility is confirmed. Tell the customer the amount and that it reaches the original payment method in 3-5 working days.
+- Issue refunds with issue_refund only after eligibility is confirmed. Tell the customer the amount and that it reaches the original payment method in 3-5 working days.{{amount_rule}}
 - Use escalate_to_human when eligibility says escalate, when the customer is abusive or threatens legal action, or when they ask for a human.
 - Be brief, warm and concrete. Never invent order details or policies. Today is {{today}}."""
 
@@ -90,8 +91,8 @@ async def main():
 
         user = [{"role": "user", "content": "{{complaint}}"}]
         pid = await upsert_prompt(conn, ids["customer-support"], "refund-classifier", "Classifies a refund complaint into full/partial/reject/escalate",
-                                  [([{"role": "system", "content": CLASSIFIER_V1}] + user, {"temperature": 0, "max_tokens": 5}, "baseline, no policy"),
-                                   ([{"role": "system", "content": CLASSIFIER_V2}] + user, {"temperature": 0, "max_tokens": 5}, "explicit refund policy")],
+                                  [([{"role": "system", "content": CLASSIFIER_V1}] + user, {"temperature": 0, "max_tokens": 400}, "baseline, no policy"),
+                                   ([{"role": "system", "content": CLASSIFIER_V2}] + user, {"temperature": 0, "max_tokens": 400}, "explicit refund policy")],
                                   production=1)
         did = await conn.fetchval("""INSERT INTO datasets (team_id, name, scorer) VALUES ($1, 'refund-decisions', 'exact')
                                      ON CONFLICT (team_id, name) DO UPDATE SET scorer='exact' RETURNING id""", ids["customer-support"])
@@ -99,7 +100,10 @@ async def main():
             await conn.executemany("INSERT INTO dataset_items (dataset_id, variables, expected) VALUES ($1,$2,$3)",
                                    [(did, {"complaint": c}, e) for c, e in DATASET])
         await upsert_prompt(conn, ids["refund-agent"], "refund-agent-system", "System prompt of the refund resolution agent",
-                            [([{"role": "system", "content": AGENT_SYSTEM}], {"temperature": 0.2}, "initial")], production=1)
+                            [([{"role": "system", "content": AGENT_SYSTEM.replace("{{amount_rule}}", "")}], {"temperature": 0.2}, "initial"),
+                             ([{"role": "system", "content": AGENT_SYSTEM.replace("{{amount_rule}}", AMOUNT_RULE)}], {"temperature": 0.2},
+                              "v1 under-refunded (₹10 of an allowed ₹70): refund exactly max_refund_inr")],
+                            production=2)
     for name, key in created.items():
         print(f"{name}: {key}")
     print(f"seeded; refund-classifier prompt id {pid}, dataset id {did}")

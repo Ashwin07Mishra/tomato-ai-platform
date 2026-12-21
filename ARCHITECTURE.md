@@ -75,8 +75,8 @@ pgvector, Redis 7 and Caddy.
   then the rest. **Any unknown name (e.g. `auto`) uses the team policy.**
 * **Fallback triggers**: 429, 5xx, timeouts and connection errors, plus 401/403/404 (our misconfiguration;
   another provider can still answer). 400/413/422 are the caller's fault and are returned as is.
-* **Retries**: 429/5xx get one retry on the same provider with exponential backoff (100 ms × 2ⁿ + jitter,
-  honouring `Retry-After` up to 2 s). A timeout moves straight to the next candidate.
+* **Retries**: 429 and 5xx except 503 get one retry on the same provider with exponential backoff (100 ms × 2ⁿ + jitter,
+  honouring `Retry-After` up to 2 s). A timeout or 503 (overloaded) moves straight to the next candidate.
 * **Streaming fallback**: the gateway reads the first upstream chunk *before* sending `200` to the client, so a
   provider failing before its first token is retried elsewhere transparently. After the first byte, a mid-stream
   failure can't be hidden; the client gets an SSE `error` event.

@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 # Local stack without Docker for the app services. Postgres+pgvector and Redis run in containers.
-#   scripts/dev.sh start   (MOCK=1 scripts/dev.sh start adds the mock upstream as providers "mock"/"mockalt")
+#   scripts/dev.sh start   (MOCK=1 adds the mock upstream as providers "mock"/"mockalt";
+#                           OFFLINE=1 = mock providers only, real keys ignored: what the test suite expects)
 #   scripts/dev.sh stop
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p .run
 [ -f .env ] && set -a && . ./.env && set +a
+[ "${OFFLINE:-0}" = 1 ] && { unset GROQ_API_KEY GEMINI_API_KEY OPENAI_API_KEY OPENROUTER_API_KEY; MOCK=1; }
 export DATABASE_URL=${DATABASE_URL:-postgresql://tomato:tomato@127.0.0.1:5433/tomato}
 export REDIS_URL=${REDIS_URL:-redis://127.0.0.1:6380/0}
 export GATEWAY_URL=${GATEWAY_URL:-http://127.0.0.1:8000}
@@ -13,8 +15,9 @@ export EVAL_HOOKS=${EVAL_HOOKS:-1}
 export EMBED_WORKERS=${EMBED_WORKERS:-2}
 [ "${MOCK:-0}" = 1 ] && export MOCK_LLM_URL=http://127.0.0.1:9000/v1
 
-stop() { for f in .run/*.pid; do [ -f "$f" ] && kill "$(cat "$f")" 2>/dev/null; rm -f "$f"; done; true; }
-run() { name=$1; shift; nohup "$@" > ".run/$name.log" 2>&1 & echo $! > ".run/$name.pid"; }
+# each service runs in its own process group so stop also kills its children (uvicorn workers, embedding pools)
+stop() { for f in .run/*.pid; do [ -f "$f" ] && kill -- "-$(cat "$f")" 2>/dev/null; rm -f "$f"; done; true; }
+run() { name=$1; shift; setsid nohup "$@" > ".run/$name.log" 2>&1 & echo $! > ".run/$name.pid"; }
 
 case "${1:-start}" in
   stop) stop ;;

@@ -51,8 +51,7 @@ async def run_turn(session: str, text: str) -> dict:
         msg = resp.parse().choices[0].message
         entry = {"role": "assistant", "content": msg.content}
         if msg.tool_calls:
-            entry["tool_calls"] = [{"id": tc.id, "type": "function", "function": {"name": tc.function.name, "arguments": tc.function.arguments}}
-                                   for tc in msg.tool_calls]
+            entry["tool_calls"] = [tc.model_dump(exclude_none=True) for tc in msg.tool_calls]  # keeps provider extras (Gemini thought_signature)
         history.append(entry)
         if not msg.tool_calls:
             return {"reply": msg.content, "steps": steps, "model": served_by, "trace_id": trace_id}

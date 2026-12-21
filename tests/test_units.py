@@ -85,3 +85,15 @@ def test_check_json():
     assert check_json('```json\n{"amount": 5}\n```', schema) == ('{"amount": 5}', [])
     assert check_json('{"amount": "lots"}', schema)[1]
     assert check_json('{"amount": 5', schema)[0] is None
+
+
+def test_tool_calls_portable_across_providers():
+    from tomato.providers import _portable_tool_calls
+    msgs = [{"role": "assistant", "tool_calls": [{"id": "1", "type": "function", "function": {"name": "f", "arguments": "{}"},
+                                                  "extra_content": {"google": {"thought_signature": "sig"}}}]},
+            {"role": "assistant", "tool_calls": [{"id": "2", "type": "function", "function": {"name": "f", "arguments": "{}"}}]}]
+    g = _portable_tool_calls(msgs, "gemini")
+    assert g[0]["tool_calls"][0]["extra_content"]["google"]["thought_signature"] == "sig"          # real signature kept
+    assert g[1]["tool_calls"][0]["extra_content"]["google"]["thought_signature"] == "skip_thought_signature_validator"
+    assert "extra_content" not in _portable_tool_calls(msgs, "groq")[0]["tool_calls"][0]
+    assert "extra_content" in msgs[0]["tool_calls"][0]                                               # input not mutated

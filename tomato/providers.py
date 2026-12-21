@@ -11,7 +11,7 @@ from .catalog import Model, provider_conf
 # Params we forward upstream. Everything else (our own extensions like "prompt") is dropped.
 FORWARD = {"messages", "temperature", "top_p", "max_tokens", "max_completion_tokens", "stop", "tools", "tool_choice",
            "response_format", "seed", "presence_penalty", "frequency_penalty", "n", "user", "parallel_tool_calls",
-           "logprobs", "top_logprobs"}
+           "logprobs", "top_logprobs", "reasoning_effort"}
 
 client = httpx.AsyncClient(
     timeout=httpx.Timeout(connect=3.0, read=30.0, write=10.0, pool=5.0),
@@ -33,7 +33,8 @@ class ProviderError(Exception):
 
     @property
     def retry_same(self) -> bool:
-        return not self.chaos and (self.status == 429 or self.status >= 500)
+        # 503 = "overloaded / unavailable": another provider beats waiting on this one
+        return not self.chaos and (self.status == 429 or (self.status >= 500 and self.status != 503))
 
 
 def _error_from(r: httpx.Response, body: bytes) -> ProviderError:
@@ -45,9 +46,32 @@ def _error_from(r: httpx.Response, body: bytes) -> ProviderError:
     return ProviderError(r.status_code, body[:300].decode(errors="replace"), ra)
 
 
+GEMINI_SKIP_SIGNATURE = {"google": {"thought_signature": "skip_thought_signature_validator"}}
+
+
+def _portable_tool_calls(messages: list[dict], provider: str) -> list[dict]:
+    """Gemini 3 requires the thought_signature it attached to each tool call to be sent back. A conversation that
+    fell back between providers has tool calls Gemini never signed: give those Google's documented placeholder.
+    Other providers get Gemini's extra_content stripped so they don't reject an unknown field."""
+    if not any(m.get("tool_calls") for m in messages):
+        return messages
+    out = []
+    for m in messages:
+        if m.get("tool_calls"):
+            tcs = []
+            for tc in m["tool_calls"]:
+                tc = {k: v for k, v in tc.items() if k != "extra_content"} if provider != "gemini" else \
+                    {**tc, "extra_content": tc.get("extra_content") or GEMINI_SKIP_SIGNATURE}
+                tcs.append(tc)
+            m = {**m, "tool_calls": tcs}
+        out.append(m)
+    return out
+
+
 def _payload(model: Model, body: dict, drop: set) -> dict:
     p = {k: v for k, v in body.items() if k in FORWARD and k not in drop}
     p["model"] = model.upstream
+    p["messages"] = _portable_tool_calls(p.get("messages") or [], model.provider)
     if "max_completion_tokens" in p and model.provider != "openai":
         p.setdefault("max_tokens", p.pop("max_completion_tokens"))
     return p

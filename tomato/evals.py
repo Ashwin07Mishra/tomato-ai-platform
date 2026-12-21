@@ -29,7 +29,7 @@ async def score(scorer: str, output: str, expected: str, client: httpx.AsyncClie
         except Exception:
             return 0.0
     if scorer == "judge":
-        r = await client.post("/v1/chat/completions", json={"model": "auto", "temperature": 0, "max_tokens": 3, "messages": [
+        r = await client.post("/v1/chat/completions", json={"model": "auto", "temperature": 0, "max_tokens": 300, "messages": [
             {"role": "system", "content": "You grade answers. Reply only 'yes' or 'no'."},
             {"role": "user", "content": f"Expected answer:\n{expected}\n\nCandidate answer:\n{output}\n\nDoes the candidate match the expected answer in meaning?"}]})
         return float(r.status_code == 200 and "yes" in (r.json()["choices"][0]["message"]["content"] or "").lower())

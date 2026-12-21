@@ -42,13 +42,16 @@ class Model:
         return (prompt_tokens * self.inr_in + completion_tokens * self.inr_out) / 1e6
 
 
+# Prices are USD per 1M tokens (input, output), list prices at the time of writing; edit here when they change.
+# Model ids verified against each provider's /models and a tool-call + streamed-usage probe (2026-12-21).
 MODELS = [
+    Model("gpt-oss-20b", "groq", "openai/gpt-oss-20b", 0.075, 0.30, 6, "small", 500),
+    Model("gpt-oss-120b", "groq", "openai/gpt-oss-120b", 0.15, 0.60, 8, "large", 700),
+    Model("qwen3.8-27b", "groq", "qwen/qwen3.8-27b", 0.29, 0.59, 7, "large", 500),
+    Model("gemini-3.5-flash-lite", "gemini", "gemini-3.5-flash-lite", 0.10, 0.40, 6, "small", 800),
+    Model("gemini-3.5-flash", "gemini", "gemini-3.5-flash", 0.30, 2.50, 9, "large", 1500),
     Model("gpt-4o-mini", "openai", "gpt-4o-mini", 0.15, 0.60, 7, "small", 900, json_schema=True),
     Model("gpt-4.1-mini", "openai", "gpt-4.1-mini", 0.40, 1.60, 8, "large", 1200, json_schema=True),
-    Model("llama-3.1-8b-instant", "groq", "llama-3.1-8b-instant", 0.05, 0.08, 5, "small", 300),
-    Model("llama-3.3-70b-versatile", "groq", "llama-3.3-70b-versatile", 0.59, 0.79, 8, "large", 600),
-    Model("gemini-2.5-flash-lite", "gemini", "gemini-2.5-flash-lite", 0.10, 0.40, 6, "small", 700),
-    Model("gemini-2.5-flash", "gemini", "gemini-2.5-flash", 0.30, 2.50, 8, "large", 1500),
     Model("mock-fast", "mock", "mock-fast", 0.01, 0.02, 3, "small", 100),
     Model("mock-smart", "mockalt", "mock-smart", 0.50, 1.00, 9, "large", 300),
 ]

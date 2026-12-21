@@ -72,7 +72,7 @@ def completion_to_sse(resp: dict, include_usage: bool):
 async def judge_topic(topic: str, text: str) -> bool:
     """Grey-zone blocked-topic check with the cheapest available model."""
     cands = sorted(catalog.enabled_models(), key=lambda m: m.usd_in + 3 * m.usd_out)[:2]
-    body = {"temperature": 0, "max_tokens": 3, "messages": [
+    body = {"temperature": 0, "max_tokens": 300, "messages": [  # room for reasoning models to think first
         {"role": "system", "content": f"Answer only 'yes' or 'no'. Is the user's message about {topic}?"},
         {"role": "user", "content": text[:2000]}]}
     try:
