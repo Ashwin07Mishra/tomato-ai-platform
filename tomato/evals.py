@@ -11,7 +11,8 @@ import httpx
 from . import auth, db, prompts, settings
 
 log = logging.getLogger("tomato.evals")
-CONCURRENCY = 6
+CONCURRENCY = 2      # free-tier providers allow ~15-30 requests/minute per model
+RETRIES = 6          # a 429/503 cell waits and retries: evals are background jobs, they can be slow
 
 
 def _norm(s: str) -> str:
@@ -51,8 +52,13 @@ async def run(run_row, client: httpx.AsyncClient):
             try:
                 vr = versions[v]
                 body = {**(vr["params"] or {}), "model": model, "messages": prompts.render(vr["messages"], item["variables"])}
-                r = await client.post("/v1/chat/completions", json=body, headers={
-                    "X-Tomato-No-Fallback": "1", "X-Tomato-Cache": "off", "X-Tomato-Session": f"eval-run-{rid}"})
+                for attempt in range(RETRIES):
+                    t = time.perf_counter()
+                    r = await client.post("/v1/chat/completions", json=body, headers={
+                        "X-Tomato-No-Fallback": "1", "X-Tomato-Cache": "off", "X-Tomato-Session": f"eval-run-{rid}"})
+                    if r.status_code not in (429, 503):
+                        break
+                    await asyncio.sleep(min(60, 5 * 2 ** attempt))  # provider rate limit or open circuit: back off
                 if r.status_code != 200:
                     err = f"{r.status_code}: {r.text[:200]}"
                 else:

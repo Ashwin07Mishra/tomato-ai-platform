@@ -80,6 +80,10 @@ pgvector, Redis 7 and Caddy.
 * **Streaming fallback**: the gateway reads the first upstream chunk *before* sending `200` to the client, so a
   provider failing before its first token is retried elsewhere transparently. After the first byte, a mid-stream
   failure can't be hidden; the client gets an SSE `error` event.
+* **Portable tool calls**: Gemini 3 attaches a `thought_signature` to each tool call and rejects a follow-up turn
+  without it. If an agent's earlier turn was served by Groq and the next falls back to Gemini (or vice versa), the
+  history contains tool calls the new provider never produced. The gateway adds Google's documented placeholder
+  signature for Gemini and strips Gemini's `extra_content` for everyone else, so fallback works mid-agent-loop.
 * **Chaos**: `X-Tomato-Chaos: fail-provider=groq[,gemini]` makes those providers fail (synthetic 503) for that
   request only, through the same code path as a real failure, so it also feeds the breaker.
 

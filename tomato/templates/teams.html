@@ -1,9 +1,18 @@
-{% extends "base.html" %}{% block body %}
-<h1>Teams</h1>
-<table><tr><th>Team</th><th>Policy</th><th class="n">RPM / key</th><th class="n">Budget (month)</th><th class="n">Spent (month)</th><th class="n">Tokens (month)</th><th class="n">Active keys</th><th class="n">Req 24h</th><th>Blocked topics</th></tr>
-{% for t in teams %}<tr><td><a href="/admin/teams/{{t.id}}">{{t.name}}</a></td><td><span class="pill">{{t.policy}}</span></td><td class="n">{{t.rpm or '∞'}}</td>
-<td class="n">{{ t.budget_inr|inr if t.budget_inr is not none else '∞' }}</td><td class="n">{{t.spend_inr|inr}}</td><td class="n">{{"{:,}".format(t.tokens)}}</td><td class="n">{{t.keys}}</td><td class="n">{{t.req_24h}}</td><td>{{ t.blocked_topics|join(', ') }}</td></tr>{% endfor %}</table>
-<h2>New team</h2>
-<form method="post" class="box" style="max-width:480px"><label>Name</label><input name="name" required><label>Default routing policy</label>
-<select name="policy">{% for p in policies %}<option>{{p}}</option>{% endfor %}</select> <button>Create</button></form>
+{% extends "base.html" %}{% block title %}Teams · Tomato AI{% endblock %}{% block body %}
+<div class="page-head"><div><h1>Teams & keys</h1><p class="sub">Each product team gets API keys, a routing policy, budgets and guardrails. Changes reach the gateway in about 10 seconds, with no deploy.</p></div></div>
+<div class="grid g-side">
+<div class="card"><div class="table-wrap"><table class="t"><thead><tr><th>Team</th><th>Policy</th><th class="n">RPM / key</th><th>Budget used (month)</th><th class="n">Tokens</th><th class="n">Keys</th><th class="n">Req 24h</th></tr></thead><tbody>
+{% for t in teams %}{% set used = (t.spend_inr / (t.budget_inr|float)) if t.budget_inr else None %}
+<tr><td class="strong"><a href="/admin/teams/{{t.id}}">{{t.name}}</a>{% if t.blocked_topics %}<div class="small mute" style="font-weight:400">blocks: {{ t.blocked_topics|join(', ') }}</div>{% endif %}</td>
+<td><span class="badge {{'blue' if t.policy=='fastest' else 'violet' if t.policy=='best_quality' else 'green'}}">{{t.policy.replace('_',' ')}}</span></td>
+<td class="n">{{t.rpm or '∞'}}</td>
+<td style="min-width:200px">{% if used is not none %}<div style="display:flex;align-items:center;gap:10px"><div class="bar {{'' if used>0.8 else 'green'}}" style="flex:1"><i style="width:{{ [used*100,100]|min }}%"></i></div><span class="small mono nowrap">{{t.spend_inr|inr}} / ₹{{ "%.0f"|format(t.budget_inr) }}</span></div>{% else %}<span class="small mono">{{t.spend_inr|inr}}</span> <span class="mute small">· no budget</span>{% endif %}</td>
+<td class="n">{{"{:,}".format(t.tokens)}}</td><td class="n">{{t.keys}}</td><td class="n">{{t.req_24h}}</td></tr>
+{% else %}<tr><td colspan="7" class="empty">No teams yet.</td></tr>{% endfor %}</tbody></table></div></div>
+<div class="card" style="align-self:start"><div class="card-head"><h2>New team</h2></div><form method="post" class="card-body">
+<div class="field"><label>Name</label><input name="name" required placeholder="e.g. search-ranking"></div>
+<div class="field"><label>Default routing policy</label><select name="policy">{% for x in policies %}<option value="{{x}}">{{x.replace('_',' ')}}</option>{% endfor %}</select>
+<span class="help">Used when a client asks for <code>auto</code> or an unknown model.</span></div>
+<button class="btn">Create team</button></form></div>
+</div>
 {% endblock %}

@@ -1,35 +1,49 @@
-{% extends "base.html" %}{% block body %}
-<h1>Dashboard</h1>
-<form method="get" style="margin-bottom:12px">
-{% for p in periods %}<button name="period" value="{{p}}" class="{{ '' if p==period else 'ghost' }}">{{p}}</button> {% endfor %}
-<select name="team" onchange="this.form.submit()"><option value="">All teams</option>{% for t in teams %}<option value="{{t.id}}" {{'selected' if t.id==team_id}}>{{t.name}}</option>{% endfor %}</select>
-<input type="hidden" name="period" value="{{period}}"></form>
+{% extends "base.html" %}{% block title %}Dashboard · Tomato AI{% endblock %}{% block body %}
 {% set t = s.totals %}
-<div class="cards">
-<div class="card"><div class="k">Requests</div><div class="v">{{ t.requests }}</div></div>
-<div class="card"><div class="k">p50 latency</div><div class="v">{{ t.p50|ms }}</div></div>
-<div class="card"><div class="k">p95 latency</div><div class="v">{{ t.p95|ms }}</div></div>
-<div class="card"><div class="k">Gateway overhead p95</div><div class="v">{{ t.overhead_p95|ms }}</div></div>
-<div class="card"><div class="k">Error rate (5xx)</div><div class="v">{{ t.error_rate|pct }}</div></div>
-<div class="card"><div class="k">Rejected (4xx: limits, policy)</div><div class="v">{{ t.reject_rate|pct }}</div></div>
-<div class="card"><div class="k">Spend</div><div class="v">{{ t.spend|inr }}</div></div>
-<div class="card"><div class="k">Tokens</div><div class="v">{{ "{:,}".format(t.tokens) }}</div></div>
-<div class="card"><div class="k">Cache hit rate</div><div class="v">{{ t.hit_rate|pct }}</div></div>
-<div class="card"><div class="k">Fallback rate</div><div class="v">{{ t.fallback_rate|pct }}</div></div>
+<div class="page-head">
+  <div><h1>Dashboard</h1><p class="sub">Every request through the gateway, from the async trace store.</p></div>
+  <form method="get" class="actions">
+    {% for x in periods %}<button name="period" value="{{x}}" class="btn sm seg {{'on' if x==period}}">{{x}}</button>{% endfor %}
+    <select name="team" onchange="this.form.submit()" style="width:auto"><option value="">All teams</option>{% for tm in teams %}<option value="{{tm.id}}" {{'selected' if tm.id==team_id}}>{{tm.name}}</option>{% endfor %}</select>
+    <input type="hidden" name="period" value="{{period}}">
+  </form>
 </div>
-<div class="grid2" style="margin-top:16px">
-<div class="box"><canvas id="lat" height="140"></canvas></div><div class="box"><canvas id="vol" height="140"></canvas></div>
+<div class="kpis">
+  <div class="kpi accent"><div class="k">Requests</div><div class="v">{{ "{:,}".format(t.requests) }}</div><div class="h">last {{period}}</div></div>
+  <div class="kpi"><div class="k">Spend</div><div class="v">{{ t.spend|inr }}</div><div class="h">{{ "{:,}".format(t.tokens) }} tokens</div></div>
+  <div class="kpi"><div class="k">Latency p50</div><div class="v">{{ t.p50|ms }}</div><div class="h">successful requests</div></div>
+  <div class="kpi"><div class="k">Latency p95</div><div class="v">{{ t.p95|ms }}</div><div class="h">successful requests</div></div>
+  <div class="kpi"><div class="k">Gateway overhead p95</div><div class="v">{{ t.overhead_p95|ms }}</div><div class="h">excl. provider time</div></div>
+  <div class="kpi"><div class="k"><span class="dot" style="background:var(--red)"></span>Error rate</div><div class="v">{{ t.error_rate|pct }}</div><div class="h">5xx after fallbacks</div></div>
+  <div class="kpi"><div class="k"><span class="dot" style="background:var(--amber)"></span>Rejected</div><div class="v">{{ t.reject_rate|pct }}</div><div class="h">4xx: limits, budgets, policy</div></div>
+  <div class="kpi"><div class="k"><span class="dot" style="background:var(--green)"></span>Cache hit rate</div><div class="v">{{ t.hit_rate|pct }}</div><div class="h">of cache-eligible requests</div></div>
+  <div class="kpi"><div class="k"><span class="dot" style="background:var(--blue)"></span>Fallback rate</div><div class="v">{{ t.fallback_rate|pct }}</div><div class="h">served by a backup model</div></div>
 </div>
-<h2>Spend by team</h2>
-<table><tr><th>Team</th><th class="n">Requests</th><th class="n">Tokens</th><th class="n">Spend</th><th class="n">p50</th><th class="n">p95</th><th class="n">Error rate</th><th class="n">Cache hit</th><th></th></tr>
-{% for r in s.by_team %}<tr><td><a href="/admin/teams/{{r.id}}">{{r.name}}</a></td><td class="n">{{r.requests}}</td><td class="n">{{"{:,}".format(r.tokens or 0)}}</td><td class="n">{{r.spend|inr}}</td><td class="n">{{r.p50|ms}}</td><td class="n">{{r.p95|ms}}</td><td class="n">{{r.error_rate|pct}}</td><td class="n">{{r.hit_rate|pct}}</td><td><a href="/admin/traces?team={{r.id}}">traces</a></td></tr>
-{% else %}<tr><td colspan="9" class="mute">No traffic in this period.</td></tr>{% endfor %}</table>
-<h2>By provider / model</h2>
-<table><tr><th>Provider</th><th>Model</th><th class="n">Requests</th><th class="n">Spend</th><th class="n">p95</th><th class="n">Error rate</th></tr>
-{% for r in s.by_model %}<tr><td>{{r.provider}}</td><td>{{r.model}}</td><td class="n">{{r.requests}}</td><td class="n">{{r.spend|inr}}</td><td class="n">{{r.p95|ms}}</td><td class="n">{{r.error_rate|pct}}</td></tr>{% endfor %}</table>
+<div class="grid g2 section">
+  <div class="card"><div class="card-head"><h2>Latency</h2><span class="hint">p50 / p95, ms</span></div><div class="card-body"><div style="height:240px"><canvas id="lat"></canvas></div></div></div>
+  <div class="card"><div class="card-head"><h2>Traffic & spend</h2><span class="hint">requests, errors, ₹</span></div><div class="card-body"><div style="height:240px"><canvas id="vol"></canvas></div></div></div>
+</div>
+{% set maxspend = (s.by_team|map(attribute='spend')|max) if s.by_team else 0 %}
+<div class="card section"><div class="card-head"><h2>Spend by team</h2><span class="hint">sorted by spend</span></div>
+<div class="table-wrap"><table class="t"><thead><tr><th>Team</th><th class="n">Requests</th><th class="n">Tokens</th><th>Spend</th><th class="n">p50</th><th class="n">p95</th><th class="n">Errors</th><th class="n">Cache hit</th><th></th></tr></thead><tbody>
+{% for r in s.by_team %}<tr><td class="strong"><a href="/admin/teams/{{r.id}}">{{r.name}}</a></td><td class="n">{{ "{:,}".format(r.requests) }}</td><td class="n">{{"{:,}".format(r.tokens or 0)}}</td>
+<td style="min-width:180px"><div style="display:flex;align-items:center;gap:10px"><span class="mono nowrap" style="width:84px">{{r.spend|inr}}</span><div class="bar" style="flex:1"><i style="width:{{ (100 * r.spend / maxspend) if maxspend else 0 }}%"></i></div></div></td>
+<td class="n">{{r.p50|ms}}</td><td class="n">{{r.p95|ms}}</td><td class="n">{% if r.error_rate and r.error_rate > 0 %}<span class="badge red">{{r.error_rate|pct}}</span>{% else %}<span class="mute">0%</span>{% endif %}</td><td class="n">{{r.hit_rate|pct}}</td><td class="right"><a href="/admin/traces?team={{r.id}}" class="btn ghost sm">Traces →</a></td></tr>
+{% else %}<tr><td colspan="9" class="empty">No traffic in this period.</td></tr>{% endfor %}</tbody></table></div></div>
+<div class="card section"><div class="card-head"><h2>By provider & model</h2></div>
+<div class="table-wrap"><table class="t"><thead><tr><th>Provider</th><th>Model</th><th class="n">Requests</th><th class="n">Spend</th><th class="n">p95</th><th class="n">Error rate</th></tr></thead><tbody>
+{% for r in s.by_model %}<tr><td><span class="badge {{'green' if r.provider=='cache' else 'violet' if r.provider=='groq' else 'blue' if r.provider=='gemini' else ''}}">{{r.provider}}</span></td><td class="mono">{{r.model}}</td><td class="n">{{ "{:,}".format(r.requests) }}</td><td class="n">{{r.spend|inr}}</td><td class="n">{{r.p95|ms}}</td><td class="n">{{r.error_rate|pct}}</td></tr>
+{% else %}<tr><td colspan="6" class="empty">No traffic yet.</td></tr>{% endfor %}</tbody></table></div></div>
 <script>
 const S={{ s.series|tojson }};const L=S.map(x=>x.t);
-new Chart(lat,{type:'line',data:{labels:L,datasets:[{label:'p50 ms',data:S.map(x=>x.p50),tension:.3},{label:'p95 ms',data:S.map(x=>x.p95),tension:.3}]},options:{plugins:{title:{display:true,text:'Latency'}}}});
-new Chart(vol,{data:{labels:L,datasets:[{type:'bar',label:'requests',data:S.map(x=>x.n),yAxisID:'y'},{type:'line',label:'error rate %',data:S.map(x=>x.err*100),yAxisID:'y1'},{type:'line',label:'spend ₹',data:S.map(x=>x.spend),yAxisID:'y1'}]},options:{plugins:{title:{display:true,text:'Volume, errors, spend'}},scales:{y1:{position:'right',grid:{display:false}}}}});
+const grad=(ctx,c)=>{const g=ctx.chart.ctx.createLinearGradient(0,0,0,240);g.addColorStop(0,c+"33");g.addColorStop(1,c+"00");return g;};
+new Chart(lat,{type:'line',data:{labels:L,datasets:[
+ {label:'p50',data:S.map(x=>x.p50),borderColor:'#2563eb',backgroundColor:c=>grad(c,'#2563eb'),fill:true,tension:.35},
+ {label:'p95',data:S.map(x=>x.p95),borderColor:'#e5402f',backgroundColor:c=>grad(c,'#e5402f'),fill:true,tension:.35}]},options:{scales:{y:{beginAtZero:true}}}});
+new Chart(vol,{data:{labels:L,datasets:[
+ {type:'bar',label:'requests',data:S.map(x=>x.n),backgroundColor:'#cbd5e1',borderRadius:4,yAxisID:'y'},
+ {type:'line',label:'error %',data:S.map(x=>x.err*100),borderColor:'#dc2626',yAxisID:'y1',tension:.35},
+ {type:'line',label:'spend ₹',data:S.map(x=>x.spend),borderColor:'#16a34a',yAxisID:'y1',tension:.35}]},
+ options:{scales:{y:{beginAtZero:true},y1:{position:'right',beginAtZero:true,grid:{display:false}}}}});
 </script>
 {% endblock %}

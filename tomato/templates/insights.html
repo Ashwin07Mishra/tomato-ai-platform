@@ -1,20 +1,28 @@
-{% extends "base.html" %}{% block body %}
-<h1>Providers · Shadow traffic · A/B routing</h1>
-<h2>Circuit breakers <span class="mute" style="font-size:12px">(per gateway process)</span></h2>
-<table><tr><th>Provider</th><th>State</th><th class="n">Consecutive failures</th><th class="n">Open for</th><th class="n">Cooldown</th></tr>
-{% for p, b in breakers.items() %}<tr><td>{{p}}</td>{% if b is mapping %}<td><span class="pill {{'ok' if b.state=='closed' else 'bad' if b.state=='open' else 'warn'}}">{{b.state}}</span></td><td class="n">{{b.consecutive_failures}}</td><td class="n">{{b.open_for_s}} s</td><td class="n">{{b.cooldown_s}} s</td>{% else %}<td colspan="4">{{b}}</td>{% endif %}</tr>{% endfor %}</table>
-<h2>Model catalog (₹ per 1M tokens)</h2>
-<table><tr><th>Model</th><th>Provider</th><th>Enabled</th><th class="n">Input ₹/1M</th><th class="n">Output ₹/1M</th><th class="n">Quality</th><th>Tier</th></tr>
-{% for m in all_models %}<tr><td>{{m.id}}</td><td>{{m.provider}}</td><td>{% if m.provider in enabled %}<span class="pill ok">yes</span>{% else %}<span class="mute">no key</span>{% endif %}</td><td class="n">{{"%.2f"|format(m.inr_in)}}</td><td class="n">{{"%.2f"|format(m.inr_out)}}</td><td class="n">{{m.quality}}</td><td>{{m.tier}}</td></tr>{% endfor %}</table>
-<h2>Shadow traffic report (7 days)</h2>
-<p class="mute">A sampled copy of live requests goes to the team's shadow model off the hot path; the caller only ever gets the primary answer. Agreement = output embedding similarity ≥ 0.85.</p>
-<table><tr><th>Team</th><th>Primary</th><th>Shadow</th><th class="n">Samples</th><th class="n">Avg similarity</th><th class="n">Agreement</th><th class="n">Primary p50</th><th class="n">Shadow p50</th><th class="n">Primary ₹</th><th class="n">Shadow ₹</th><th class="n">Shadow errors</th></tr>
-{% for s in shadow %}<tr><td>{{s.team}}</td><td>{{s.primary_model}}</td><td>{{s.shadow_model}}</td><td class="n">{{s.n}}</td><td class="n">{{"%.3f"|format(s.similarity or 0)}}</td><td class="n">{{s.agreement|pct}}</td><td class="n">{{s.primary_p50|ms}}</td><td class="n">{{s.shadow_p50|ms}}</td><td class="n">{{s.primary_cost|inr}}</td><td class="n">{{s.shadow_cost|inr}}</td><td class="n">{{s.errors}}</td></tr>
-{% else %}<tr><td colspan="11" class="mute">No shadow traffic yet. Set a shadow model on a team.</td></tr>{% endfor %}</table>
-{% if shadow_samples %}<details style="margin-top:8px"><summary>Latest samples</summary><table>{% for s in shadow_samples %}<tr><td>{{s.primary_model}}<br><span class="mute">{{(s.primary_output or '')[:200]}}</span></td><td>{{s.shadow_model}}<br><span class="mute">{{(s.shadow_output or s.error or '')[:200]}}</span></td><td class="n">{{"%.3f"|format(s.similarity or 0)}}</td></tr>{% endfor %}</table></details>{% endif %}
-<h2>A/B routing, online metrics (7 days)</h2>
-<p class="mute">Routes with variants split traffic by weight. Feedback comes from <code>POST /v1/feedback {"trace_id", "score"}</code>.</p>
-<table><tr><th>Team</th><th>Route</th><th>Variant</th><th>Served by</th><th class="n">Requests</th><th class="n">p50</th><th class="n">Error rate</th><th class="n">Avg ₹</th><th class="n">Feedback</th></tr>
-{% for r in ab %}<tr><td>{{r.team}}</td><td>{{r.route}}</td><td><b>{{r.variant}}</b></td><td>{{r.model}}</td><td class="n">{{r.n}}</td><td class="n">{{r.p50|ms}}</td><td class="n">{{r.error_rate|pct}}</td><td class="n">{{"%.5f"|format(r.avg_cost or 0)}}</td><td class="n">{% if r.feedback_n %}{{r.feedback|pct}} (n={{r.feedback_n}}){% else %}–{% endif %}</td></tr>
-{% else %}<tr><td colspan="9" class="mute">No A/B routes with traffic yet.</td></tr>{% endfor %}</table>
+{% extends "base.html" %}{% block title %}Providers & experiments · Tomato AI{% endblock %}{% block body %}
+<div class="page-head"><div><h1>Providers & experiments</h1><p class="sub">Circuit-breaker state, the model catalog and its ₹ prices, shadow traffic and A/B routing results.</p></div></div>
+<div class="grid g2" style="align-items:start">
+<div class="card"><div class="card-head"><h2>Circuit breakers</h2><span class="hint">one gateway process's view</span></div>
+<div class="table-wrap"><table class="t"><thead><tr><th>Provider</th><th>State</th><th class="n">Consecutive failures</th><th class="n">Open for</th><th class="n">Cooldown</th></tr></thead><tbody>
+{% for p, b in breakers.items() %}<tr><td class="strong">{{p}}</td>{% if b is mapping %}<td><span class="badge {{'green' if b.state=='closed' else 'red' if b.state=='open' else 'amber'}}"><span class="d"></span>{{b.state.replace('_','-')}}</span></td>
+<td class="n">{{b.consecutive_failures or 0}}</td><td class="n">{{b.open_for_s or 0}} s</td><td class="n">{{b.cooldown_s or 30}} s</td>{% else %}<td colspan="4" class="mute">{{b}}</td>{% endif %}</tr>{% endfor %}</tbody></table></div>
+<div class="card-body small mute" style="border-top:1px solid var(--line-2)">Opens after 5 consecutive failures or ≥50% failures in 60 s · half-open after the cooldown lets one probe through · the cooldown doubles on each re-open</div></div>
+<div class="card"><div class="card-head"><h2>Model catalog</h2><span class="hint">₹ per 1M tokens</span></div>
+<div class="table-wrap"><table class="t"><thead><tr><th>Model</th><th>Provider</th><th class="n">Input</th><th class="n">Output</th><th class="n">Quality</th><th>Tier</th></tr></thead><tbody>
+{% for m in all_models if not m.provider.startswith('mock') or m.provider in enabled %}<tr {% if m.provider not in enabled %}style="opacity:.45"{% endif %}><td class="mono small">{{m.id}}</td>
+<td>{% if m.provider in enabled %}<span class="badge green"><span class="d"></span>{{m.provider}}</span>{% else %}<span class="badge">{{m.provider}} · no key</span>{% endif %}</td>
+<td class="n mono small">{{"%.2f"|format(m.inr_in)}}</td><td class="n mono small">{{"%.2f"|format(m.inr_out)}}</td><td class="n">{{m.quality}}/10</td><td><span class="badge">{{m.tier}}</span></td></tr>{% endfor %}</tbody></table></div></div>
+</div>
+<div class="card section"><div class="card-head"><h2>Shadow traffic</h2><span class="hint">last 7 days · the caller only ever gets the primary answer · agreement = output similarity ≥ 0.85</span></div>
+<div class="table-wrap"><table class="t"><thead><tr><th>Team</th><th>Primary → shadow</th><th class="n">Samples</th><th>Agreement</th><th class="n">Similarity</th><th class="n">p50 primary / shadow</th><th class="n">₹ primary / shadow</th><th class="n">Shadow errors</th></tr></thead><tbody>
+{% for s in shadow %}<tr><td class="strong">{{s.team}}</td><td class="mono small">{{s.primary_model}} → {{s.shadow_model}}</td><td class="n">{{s.n}}</td>
+<td style="min-width:150px"><div style="display:flex;gap:8px;align-items:center"><b>{{s.agreement|pct}}</b><div class="bar blue" style="flex:1"><i style="width:{{(s.agreement or 0)*100}}%"></i></div></div></td>
+<td class="n">{{"%.3f"|format(s.similarity or 0)}}</td><td class="n">{{s.primary_p50|ms}} / {{s.shadow_p50|ms}}</td><td class="n mono small">{{"%.4f"|format(s.primary_cost or 0)}} / {{"%.4f"|format(s.shadow_cost or 0)}}</td><td class="n">{{s.errors}}</td></tr>
+{% else %}<tr><td colspan="8" class="empty">No shadow traffic yet. Set a shadow model on a team (Teams → team → Shadow traffic).</td></tr>{% endfor %}</tbody></table></div>
+{% if shadow_samples %}<details><summary class="card-body small" style="cursor:pointer;color:var(--brand-600);font-weight:600;border-top:1px solid var(--line-2)">Latest samples</summary>
+<div class="table-wrap"><table class="t"><tbody>{% for s in shadow_samples %}<tr><td class="small" style="width:45%"><b class="mono">{{s.primary_model}}</b><div class="mute">{{(s.primary_output or '')[:220]}}</div></td><td class="small" style="width:45%"><b class="mono">{{s.shadow_model}}</b><div class="mute">{{(s.shadow_output or s.error or '')[:220]}}</div></td><td class="n">{{"%.3f"|format(s.similarity or 0)}}</td></tr>{% endfor %}</tbody></table></div></details>{% endif %}</div>
+<div class="card section"><div class="card-head"><h2>A/B routing</h2><span class="hint">online metrics per variant · feedback via <code>POST /v1/feedback</code></span></div>
+<div class="table-wrap"><table class="t"><thead><tr><th>Team / route</th><th>Variant</th><th>Served by</th><th class="n">Requests</th><th class="n">p50</th><th class="n">Error rate</th><th class="n">₹ / call</th><th class="n">Feedback</th></tr></thead><tbody>
+{% for r in ab %}<tr><td><b>{{r.team}}</b> <span class="mono small mute">/ {{r.route}}</span></td><td><span class="badge violet">{{r.variant}}</span></td><td class="mono small">{{r.model}}</td><td class="n">{{r.n}}</td><td class="n">{{r.p50|ms}}</td><td class="n">{{r.error_rate|pct}}</td><td class="n mono small">{{"%.5f"|format(r.avg_cost or 0)}}</td>
+<td class="n">{% if r.feedback_n %}{{r.feedback|pct}} <span class="mute small">(n={{r.feedback_n}})</span>{% else %}<span class="mute">–</span>{% endif %}</td></tr>
+{% else %}<tr><td colspan="8" class="empty">No A/B traffic yet. Create a route with variants (Teams → team → Routes).</td></tr>{% endfor %}</tbody></table></div></div>
 {% endblock %}

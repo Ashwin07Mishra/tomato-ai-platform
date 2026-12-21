@@ -1,13 +1,21 @@
-{% extends "base.html" %}{% block title %}Eval #{{run.id}}{% endblock %}{% block body %}
-{% if run.status in ('queued','running') %}<meta http-equiv="refresh" content="3">{% endif %}
-<h1>Eval run #{{run.id}} · <a href="/admin/prompts/{{run.pid}}">{{run.prompt}}</a> on {{run.dataset}}</h1>
-<p><span class="pill {{'ok' if run.status=='done' else 'bad' if run.status=='failed' else 'warn'}}">{{run.status}}</span> scorer <code>{{run.scorer}}</code> · {{run.n_items}} items × {{run.versions|length}} versions × {{run.models|length}} models {% if run.error %}<span class="pill bad">{{run.error}}</span>{% endif %}</p>
-<h2>Comparison</h2>
-<table><tr><th>Version</th><th>Model</th><th class="n">Done</th><th class="n">Accuracy</th><th class="n">p50 latency</th><th class="n">p95 latency</th><th class="n">Avg cost / call</th><th class="n">Total cost</th><th class="n">Errors</th><th></th></tr>
-{% for s in summary %}<tr><td><b>v{{s.version}}</b></td><td>{{s.model}}</td><td class="n">{{s.n}}</td><td class="n"><b>{{s.accuracy|pct}}</b></td><td class="n">{{s.p50|ms}}</td><td class="n">{{s.p95|ms}}</td><td class="n">{{s.avg_cost|inr}}</td><td class="n">{{s.total_cost|inr}}</td><td class="n">{{s.errors}}</td>
-<td><form method="post" action="/admin/prompts/{{run.pid}}/promote" class="inline"><input type="hidden" name="version" value="{{s.version}}"><input type="hidden" name="back" value="/admin/evals/{{run.id}}"><button class="ghost">Promote v{{s.version}}</button></form></td></tr>{% endfor %}</table>
-<h2>Per item</h2>
-<table><tr><th>Input</th><th>Expected</th>{% for v, m in combos %}<th>v{{v}} · {{m}}</th>{% endfor %}</tr>
-{% for iid, it in by_item.items() %}<tr><td style="max-width:360px"><code>{{it.variables|tojson}}</code></td><td>{{it.expected}}</td>
-{% for c in combos %}{% set r = it.cells.get(c) %}<td>{% if r %}<span class="pill {{'ok' if r.score==1 else 'bad'}}">{{ '✓' if r.score==1 else '✗' }}</span> {{ (r.output or r.error or '')[:80] }}{% endif %}</td>{% endfor %}</tr>{% endfor %}</table>
+{% extends "base.html" %}{% block title %}Eval #{{run.id}} · Tomato AI{% endblock %}{% block body %}
+{% if run.status in ('queued','running') %}<meta http-equiv="refresh" content="4">{% endif %}
+<div class="page-head"><div><div class="crumbs"><a href="/admin/prompts">Prompts</a> / <a href="/admin/prompts/{{run.pid}}">{{run.prompt}}</a> / eval</div>
+<h1>Eval run #{{run.id}}</h1><p class="sub">{{run.n_items}} items from <b>{{run.dataset}}</b> × {{run.versions|length}} versions × {{run.models|length}} models · scorer <code>{{run.scorer}}</code> · pinned model, no fallback, no cache</p></div>
+<div class="actions"><span class="badge {{'green' if run.status=='done' else 'red' if run.status=='failed' else 'amber'}}"><span class="d"></span>{{run.status}}{% if run.status=='running' %} · refreshing{% endif %}</span></div></div>
+{% if run.error %}<div class="flash">{{run.error}}</div>{% endif %}
+{% set best = summary[0] if summary else None %}
+<div class="card"><div class="card-head"><h2>Comparison</h2><span class="hint">ranked by accuracy, then cost</span></div>
+<div class="table-wrap"><table class="t"><thead><tr><th>Version</th><th>Model</th><th>Accuracy</th><th class="n">p50 latency</th><th class="n">p95 latency</th><th class="n">₹ / call</th><th class="n">Total ₹</th><th class="n">Done</th><th class="n">Errors</th><th></th></tr></thead><tbody>
+{% for s in summary %}<tr {% if loop.first and run.status=='done' %}style="background:#f6fef9"{% endif %}><td><b>v{{s.version}}</b>{% if loop.first and run.status=='done' %} <span class="badge green">best</span>{% endif %}</td><td class="mono">{{s.model}}</td>
+<td style="min-width:170px"><div style="display:flex;align-items:center;gap:10px"><b style="width:46px">{{s.accuracy|pct}}</b><div class="bar green" style="flex:1"><i style="width:{{ (s.accuracy or 0)*100 }}%"></i></div></div></td>
+<td class="n">{{s.p50|ms}}</td><td class="n">{{s.p95|ms}}</td><td class="n mono">{{ "%.5f"|format(s.avg_cost or 0) }}</td><td class="n mono">{{ "%.4f"|format(s.total_cost or 0) }}</td><td class="n">{{s.n}}/{{run.n_items}}</td>
+<td class="n">{% if s.errors %}<span class="badge red">{{s.errors}}</span>{% else %}<span class="mute">0</span>{% endif %}</td>
+<td class="right"><form method="post" action="/admin/prompts/{{run.pid}}/promote" class="inline"><input type="hidden" name="version" value="{{s.version}}"><input type="hidden" name="back" value="/admin/evals/{{run.id}}"><button class="btn sm {{'' if loop.first else 'secondary'}}">Promote v{{s.version}}</button></form></td></tr>
+{% else %}<tr><td colspan="10" class="empty">Waiting for the eval runner…</td></tr>{% endfor %}</tbody></table></div></div>
+<div class="card section"><div class="card-head"><h2>Per item</h2><span class="hint">✓ correct · ✗ wrong</span></div>
+<div class="table-wrap"><table class="t"><thead><tr><th>Input</th><th>Expected</th>{% for v, m in combos %}<th>v{{v}} · {{m}}</th>{% endfor %}</tr></thead><tbody>
+{% for iid, it in by_item.items() %}<tr><td style="max-width:340px" class="small">{% for k, v in it.variables.items() %}{{v}}{% endfor %}</td><td><span class="badge">{{it.expected}}</span></td>
+{% for c in combos %}{% set r = it.cells.get(c) %}<td class="small">{% if r %}{% if r.error %}<span class="badge red">error</span>{% else %}<span class="badge {{'green' if r.score==1 else 'red'}}">{{ '✓' if r.score==1 else '✗' }}</span> <span class="mute">{{ (r.output or '')[:40] }}</span>{% endif %}{% endif %}</td>{% endfor %}</tr>{% endfor %}
+</tbody></table></div></div>
 {% endblock %}

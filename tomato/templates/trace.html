@@ -1,18 +1,37 @@
-{% extends "base.html" %}{% block body %}
-<h1>Trace <code>{{t.id}}</code></h1>
-<div class="cards">
-<div class="card"><div class="k">Status</div><div class="v">{{t.status}}</div></div>
-<div class="card"><div class="k">Team</div><div class="v">{{t.team}}</div></div>
-<div class="card"><div class="k">Route → provider/model</div><div class="v" style="font-size:14px">{{t.route}} → {{t.provider}}/{{t.model}}</div></div>
-<div class="card"><div class="k">Latency / TTFT</div><div class="v">{{t.latency_ms|ms}}</div><div class="mute">TTFT {{t.ttft_ms|ms}}</div></div>
-<div class="card"><div class="k">Provider time / gateway overhead</div><div class="v">{{t.overhead_ms|ms}}</div><div class="mute">provider {{t.provider_ms|ms}}</div></div>
-<div class="card"><div class="k">Tokens</div><div class="v">{{t.prompt_tokens}} + {{t.completion_tokens}}</div></div>
-<div class="card"><div class="k">Cost</div><div class="v">{{t.cost_inr|inr}}</div></div>
-<div class="card"><div class="k">Cache / fallback</div><div class="v" style="font-size:14px">{{t.cache}} / {{'yes' if t.fallback else 'no'}}</div></div>
+{% extends "base.html" %}{% block title %}Trace · Tomato AI{% endblock %}{% block body %}
+<div class="page-head"><div><div class="crumbs"><a href="/admin/traces">Traces</a> / <span class="mono">{{t.id}}</span></div>
+<h1><span class="badge {{'green' if t.status<400 else 'amber' if t.status<500 else 'red'}}" style="font-size:14px;vertical-align:middle">{{t.status}}</span> {{t.route}} → {{t.provider or '–'}}{% if t.model %} / {{t.model}}{% endif %}</h1>
+<p class="sub">{{t.team}} · {{t.ts.strftime('%d %b %Y, %H:%M:%S')}} UTC{% if t.stream %} · streamed{% endif %}</p></div>
+<div class="actions">{% if t.session %}<a class="btn secondary" href="/admin/traces?session={{t.session}}">Whole session →</a>{% endif %}</div></div>
+{% if t.error %}<div class="flash"><div>⚠️</div><div class="mono small">{{t.error}}</div></div>{% endif %}
+<div class="kpis">
+<div class="kpi"><div class="k">Latency</div><div class="v">{{t.latency_ms|ms}}</div><div class="h">TTFT {{t.ttft_ms|ms}}</div></div>
+<div class="kpi"><div class="k">Gateway overhead</div><div class="v">{{t.overhead_ms|ms}}</div><div class="h">provider {{t.provider_ms|ms}}</div></div>
+<div class="kpi"><div class="k">Tokens</div><div class="v">{{t.prompt_tokens + t.completion_tokens}}</div><div class="h">{{t.prompt_tokens}} in · {{t.completion_tokens}} out</div></div>
+<div class="kpi"><div class="k">Cost</div><div class="v">{{t.cost_inr|inr}}</div><div class="h">provider-reported usage</div></div>
 </div>
-{% if t.error %}<p class="flash">{{t.error}}</p>{% endif %}
-<p>Session: {% if t.session %}<a href="/admin/traces?session={{t.session}}">{{t.session}}</a>{% else %}–{% endif %} · Prompt: {{t.prompt_name or '–'}} {% if t.prompt_version %}v{{t.prompt_version}}{% endif %} · Schema: {{t.schema_status or '–'}} · PII redacted: {{ t.pii|tojson if t.pii else 'none' }} · A/B variant: {{t.variant or '–'}}</p>
-<h2>Attempts (retries, fallbacks, open circuits)</h2><pre>{{ t.attempts|tojson_pretty }}</pre>
-<div class="grid2"><div><h2>Request (redacted, as the provider saw it)</h2><pre>{{ t.request|tojson_pretty }}</pre></div>
-<div><h2>Response (redacted)</h2><pre>{{ t.response|tojson_pretty }}</pre></div></div>
+<div class="grid g-side section" style="align-items:start">
+<div class="card"><div class="card-head"><h2>Request lifecycle</h2></div><div class="card-body kv">
+<div class="k">Cache</div><div>{% if t.cache=='hit' %}<span class="badge green">hit</span>{% else %}<span class="badge">{{t.cache or 'off'}}</span>{% endif %}</div>
+<div class="k">Fallback</div><div>{% if t.fallback %}<span class="badge amber">yes</span>{% else %}<span class="mute">no</span>{% endif %}</div>
+<div class="k">Prompt</div><div>{% if t.prompt_name %}<span class="badge violet">{{t.prompt_name}} v{{t.prompt_version}}</span>{% else %}<span class="mute">–</span>{% endif %}</div>
+<div class="k">PII redacted</div><div>{% if t.pii %}{% for k, v in t.pii.items() %}<span class="badge red">{{k}} × {{v}}</span> {% endfor %}{% else %}<span class="mute">none</span>{% endif %}</div>
+<div class="k">Schema</div><div>{{t.schema_status or '–'}}</div>
+<div class="k">A/B variant</div><div>{{t.variant or '–'}}</div>
+<div class="k">Session</div><div class="mono small">{{t.session or '–'}}</div>
+</div></div>
+<div class="card"><div class="card-head"><h2>Attempts</h2><span class="hint">retries, fallbacks, open circuits</span></div>
+{% if t.attempts %}<div class="table-wrap"><table class="t"><thead><tr><th>#</th><th>Provider / model</th><th>Result</th></tr></thead><tbody>
+{% for a in t.attempts %}<tr><td class="mute">{{loop.index}}</td><td><span class="mono small">{{a.provider}}/{{a.model}}</span></td><td><span class="badge {{'amber' if a.status is none else 'red'}}">{{a.status or 'skipped'}}</span> <span class="small mute">{{a.error[:90]}}</span></td></tr>{% endfor %}
+<tr><td class="mute">{{t.attempts|length + 1}}</td><td><span class="mono small">{{t.provider}}/{{t.model}}</span></td><td><span class="badge {{'green' if t.status<400 else 'red'}}">{{ 'served' if t.status<400 else 'failed' }}</span></td></tr>
+</tbody></table></div>{% else %}<div class="card-body mute">Served on the first attempt.</div>{% endif %}</div>
+</div>
+<div class="grid g2 section">
+<div class="card"><div class="card-head"><h2>Request</h2><span class="hint">redacted: what the provider saw</span></div><div class="card-body">
+{% for m in t.request or [] %}<div class="msg"><div class="role"><span class="badge {{'violet' if m.role=='system' else 'blue' if m.role=='user' else 'amber' if m.role=='tool' else 'green'}}">{{m.role}}</span></div><div class="content">{{ (m.content if m.content is string else m.content|tojson) if m.content else '' }}{% if m.tool_calls %}{% for tc in m.tool_calls %}<div class="mono small">🔧 {{tc.function.name}}({{tc.function.arguments}})</div>{% endfor %}{% endif %}</div></div>
+{% else %}<span class="mute">–</span>{% endfor %}</div></div>
+<div class="card"><div class="card-head"><h2>Response</h2><span class="hint">redacted</span></div><div class="card-body">
+{% if t.response %}{% if t.response.content %}<div class="content" style="white-space:pre-wrap">{{t.response.content}}</div>{% endif %}
+{% for tc in t.response.tool_calls or [] %}<div class="mono small" style="margin-top:6px">🔧 {{tc.function.name}}({{tc.function.arguments}})</div>{% endfor %}{% else %}<span class="mute">–</span>{% endif %}</div></div>
+</div>
 {% endblock %}
