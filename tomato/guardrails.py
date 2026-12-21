@@ -25,7 +25,8 @@ class Redactor:
         self.counts: Counter = Counter()
 
     def _token(self, kind: str, original: str, normalized: str) -> str:
-        canon = (kind, re.sub(r"[ -]", "", normalized).lower())
+        flat = re.sub(r"[ -]", "", normalized).lower()
+        canon = (kind, re.sub(r"\D", "", flat)[-10:] if kind == "PHONE" else flat)  # +91 98765 43210 == 9876543210
         if canon not in self.to_token:
             self.counts[kind] += 1
             tok = f"[{kind}_{self.counts[kind]}]"
@@ -123,7 +124,7 @@ def last_user_text(messages: list[dict]) -> str:
     return ""
 
 
-TOPIC_BLOCK, TOPIC_GREY = 0.72, 0.58  # bge-small cosine; tuned on tests/test_guardrails.py examples
+TOPIC_BLOCK, TOPIC_GREY = 0.70, 0.53  # bge-small cosine: on-topic 0.55-0.72, off-topic 0.46-0.51 (see tests/test_units.py)
 
 
 async def blocked_topic(topics: list[str], text: str, judge) -> tuple[str | None, str]:
