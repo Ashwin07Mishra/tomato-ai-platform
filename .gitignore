@@ -1,0 +1,8 @@
+.env
+.venv/
+__pycache__/
+*.pyc
+.run/
+.pytest_cache/
+agent/orders.db
+loadtest/results/
