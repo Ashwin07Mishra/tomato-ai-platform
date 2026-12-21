@@ -1,5 +1,7 @@
 ## 2026-12-21
 
+* **Update**: Session 2. Real Groq + Gemini keys in `.env`; catalog updated to the currently served models; fixed Gemini thought_signature portability, eval pacing, orphaned processes; agent prompt v2 promoted via the API; real eval run (v2 100% vs v1 85/65%). UI redesigned. Created the public GitHub repo and pushed. Free-hosting research done; deploy is waiting on the user's choice of host.
+
 * **Update**: Wrote PLAN.md and built the whole platform locally: gateway (streaming, tools, policies, fallback, breaker, chaos), budgets/RPM, PII/topics/schema guardrails, two-tier semantic cache, async trace pipeline, control plane + dashboard, prompt registry + eval runner, refund agent, MCP server, Docker/compose/Caddy, README and ARCHITECTURE. 24 tests pass on the mock upstream.
 * **Update**: Load test p95 gateway overhead 47 ms (cache on) / 10 ms (cache off) after fixing embedding hot-path contention; see [gotcha](/gotchas/embedding-hot-path.md).
 * **Update**: Blocked on the user for: real provider keys, deploy target, approval to create the public GitHub repo. The Anthropic adapter was dropped for now.

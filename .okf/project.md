@@ -29,16 +29,16 @@ Python 3.12 + FastAPI/uvicorn (uv-managed), Postgres 16 + pgvector, Redis 7 (Lua
 - Unknown model names (`auto`) route by team policy.
 - Public GitHub repo created after the brief unlocks; commits spread over the 5 days; no secrets in history.
 
-## Current state (2026-12-21)
+## Current state (2026-12-21, end of session 2)
 
-- Everything in PLAN.md built and tested locally on the mock upstream: 24 tests pass, load test p95 overhead 47 ms (cache on, worst case) / 10 ms (cache off).
-- Not yet run against real providers (no keys in env). Model names in `tomato/catalog.py` (Groq, Gemini, OpenAI) are unverified.
-- Anthropic native adapter not built (removed from the catalog).
-- No deployment yet; `docker compose` itself not verified locally (compose plugin missing, install was blocked).
-- Local git repo has commits; no GitHub remote yet.
+- Public repo: https://github.com/Ashwin07Mishra/tomato-ai-platform (pushed; history scanned, no secrets).
+- Real providers live locally via `.env` (gitignored): Groq + Gemini. Agent runs end to end; real eval: prompt v2 100% on both models vs v1 85%/65%.
+- 25 tests pass in `OFFLINE=1` mode (mock providers only). Load test numbers in `loadtest/RESULTS.md` (from the mock stack).
+- UI redesigned (admin console + agent chat); screenshots in `docs/screenshots/`.
+- Not deployed; see [deploy decision](/decisions/deploy-target.md). `docker compose` still unverified locally (plugin missing).
+- No Anthropic adapter.
 
 ## Next steps
 
-1. Get ≥2 provider keys into `.env`; verify model names via each provider's `/models`; run the agent end to end and the v1-vs-v2 eval on real models.
-2. Choose a deploy target, deploy with compose + Caddy, fill live URL and admin password in README.
-3. Create the public GitHub repo (with the user's OK) and push.
+1. User picks a host (recommended: Oracle Always Free ARM VM) and gives SSH access; deploy with compose + Caddy (sslip.io domain if none); fill the live URL and admin password in the README.
+2. Re-run the load test on the deployed box; spread commits over the remaining days.
