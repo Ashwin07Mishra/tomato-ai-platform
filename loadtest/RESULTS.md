@@ -26,6 +26,12 @@ read back from the trace store.
 | all-MiniLM-L6-v2 (2× faster than bge-small) | 51 ms |
 | exact-match tier in Redis before the vector tier; 20 ms lookup budget | **47 ms** |
 
-What this says about scaling: the gateway itself costs ~3 ms (p50) per request. The semantic cache's embedding is
-the dominant CPU cost; it has a hard latency budget, so under a burst it degrades to "miss" (hit rate falls)
-instead of adding latency. Under this test 4–8% of lookups hit the budget.
+What this says, honestly: the gateway itself costs ~3 ms (p50) / ~10 ms (p95) per request. The semantic cache's
+query embedding is the dominant CPU cost (MiniLM: 9 ms idle, 17–22 ms per embedding when this laptop is saturated
+by the generator, mock, DB and gateway together). The lookup has a hard 20 ms budget, so under this saturating
+burst it degrades to "miss" instead of adding latency: **in the cache-on runs ~98% of vector lookups hit the
+budget** (1,029 of 1,050 in one run, `cache = 'timeout'` in traces). The exact-match tier (Redis, no embedding)
+still serves repeats. At normal load lookups complete well inside the budget (integration tests hit the semantic tier).
+
+Upgrade path if semantic hits matter under peak load: an int8-quantized embedding model (~2–3× faster on CPU),
+a dedicated embedding service on its own cores or GPU, or embedding once at the edge and passing the vector.
