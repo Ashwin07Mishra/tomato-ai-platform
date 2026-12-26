@@ -43,3 +43,18 @@ def test_prompt_versions_and_promotion_without_deploy():
 
     r = call({})
     assert r.status_code == 400 and r.json()["error"]["code"] == "prompt_error"   # missing variable
+
+
+def test_admin_pages_handle_bad_input():
+    cp = httpx.Client(base_url=CP, auth=ADMIN, timeout=20)
+    for path in ("teams/999999", "prompts/999999", "evals/999999", f"traces/{'0' * 8}-0000-0000-0000-{'0' * 12}"):
+        assert cp.get(f"/admin/{path}").status_code == 404, path
+    assert cp.get("/admin/traces/abc").status_code == 400
+    assert cp.get("/admin/traces?team=&session=&provider=&status=").status_code == 200  # the "All teams" filter
+    assert cp.post("/admin/datasets", data={"team_id": "x", "name": "n"}).status_code == 400
+    assert httpx.get(f"{CP}/admin/teams", headers={"Authorization": "Basic a"}).status_code == 303
+    assert not any("built-in method" in cp.get(f"/admin/{p}").text for p in ("datasets", "teams"))
+    prompts = cp.get("/admin/prompts").text
+    pid = prompts.split('href="/admin/prompts/')[1].split('"')[0]
+    assert "<h1></h1>" not in cp.get(f"/admin/prompts/{pid}").text
+    assert "error" not in cp.get("/admin/insights").text.split("Circuit breakers")[1].split("Opens after")[0]

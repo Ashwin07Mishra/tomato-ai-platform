@@ -15,3 +15,9 @@ status: stable
 - `gemini-3.5-flash` on the free tier stalls 20-45 s or returns 429, so it is ranked below gpt-oss-120b for best_quality.
 - A pinned model's upstream 429 was reported as our 503 and inflated the error rate; it is now a 429 `provider_rate_limited`.
 - The laptop disk is nearly full (about 1.6 GB free); image builds can make Postgres fail with "No space left on device".
+
+## Never call your own server with a blocking client
+
+In the single-container build the admin pages and the gateway share one event loop. `/admin/insights` used sync
+`httpx.get` on the gateway, so it could never be answered: the panel said "timed out" and the whole site froze for 2 s.
+Use `httpx.AsyncClient` for any self-call. It worked in the multi-process stack, so only the live site showed it.

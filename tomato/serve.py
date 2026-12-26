@@ -61,8 +61,21 @@ async def serve_gateway(scope, receive, send):
         await send({"type": "http.response.body", "body": b""})
 
 
+SECURITY = [(b"x-content-type-options", b"nosniff"), (b"x-frame-options", b"DENY"),
+            (b"referrer-policy", b"strict-origin-when-cross-origin"), (b"permissions-policy", b"camera=(), microphone=(), geolocation=()")]
+
+
 async def app(scope, receive, send):
     path = scope.get("path", "")
+    if scope["type"] == "http":
+        raw_send = send
+
+        async def send(msg):
+            if msg["type"] == "http.response.start":
+                have = {k.lower() for k, _ in msg.get("headers", [])}
+                extra = SECURITY + ([(b"cache-control", b"private, no-store")] if not path.startswith("/agent") else [])
+                msg = {**msg, "headers": [*msg.get("headers", []), *((k, v) for k, v in extra if k not in have)]}
+            await raw_send(msg)
     if scope["type"] != "http":
         target = root
     elif path.startswith(("/v1/", "/api/eval/", "/api/gateway/")) or path == "/healthz":

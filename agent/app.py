@@ -79,11 +79,17 @@ async def run_turn(session: str, text: str, history: list) -> dict:
 
 @app.post("/chat")
 async def chat(request: Request):
-    b = await request.json()
+    try:
+        b = await request.json()
+        text = b["message"].strip()[:4000]
+    except (ValueError, KeyError, TypeError, AttributeError):
+        text = ""
+    if not text:
+        return JSONResponse({"error": {"message": "Send JSON with a non-empty \"message\"."}, "status": 400}, status_code=400)
     session = str(b.get("session") or "agent-" + uuid.uuid4().hex[:12])[:100]
     history = await load(session)
     try:
-        out = await run_turn(session, b["message"], history)
+        out = await run_turn(session, text, history)
         await save(session, history)
     except APIStatusError as e:  # gateway said no (budget, rate limit, blocked topic, outage): show it, keep history sane
         if history[-1]["role"] == "user":

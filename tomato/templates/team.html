@@ -27,11 +27,11 @@
   <div class="divider"></div>
   <div class="lbl" style="margin-bottom:8px">Semantic cache</div>
   <label class="switch"><input type="checkbox" name="cache_enabled" {{'checked' if team.cache_enabled}}>Enabled</label>
-  <div class="row2"><div class="field"><label>Similarity threshold</label><input name="cache_threshold" value="{{ team.cache_threshold }}"></div><div class="field"><label>TTL (seconds)</label><input name="cache_ttl_s" value="{{ team.cache_ttl_s }}"></div></div>
+  <div class="row2"><div class="field"><label>Similarity threshold</label><input name="cache_threshold" value="{{ '%g'|format(team.cache_threshold) }}"></div><div class="field"><label>TTL (seconds)</label><input name="cache_ttl_s" value="{{ team.cache_ttl_s }}"></div></div>
   <div class="divider"></div>
   <div class="lbl" style="margin-bottom:8px">Shadow traffic</div>
   <div class="row2"><div class="field"><label>Shadow model</label><select name="shadow_model"><option value="">none</option>{% for m in models %}<option {{'selected' if m.id==team.shadow_model}}>{{m.id}}</option>{% endfor %}</select></div>
-  <div class="field"><label>Sample rate (0–1)</label><input name="shadow_pct" value="{{ team.shadow_pct }}"></div></div>
+  <div class="field"><label>Sample rate (0–1)</label><input name="shadow_pct" value="{{ '%g'|format(team.shadow_pct) }}"></div></div>
   <button class="btn">Save changes</button> <span class="mute small">Live in about 10 s, no deploy.</span>
 </div></form>
 <div class="grid">

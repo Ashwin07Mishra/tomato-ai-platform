@@ -1,5 +1,6 @@
 ## 2026-12-27
 
+* **Update**: Full audit of the live site. Fixed: blocking self-call that froze the site ([gotcha](/gotchas/serverless-instances.md)), Jinja `row.items`/`row.keys` resolving to dict methods (use `row['items']`), `p` shadowed in base.html, 500s on unknown ids and bad input, "All teams" filter 422, mobile layout, security headers.
 * **Update**: Session 3. Deployed to https://tomato-ai-platform-lake.vercel.app; fixed multi-instance bugs, dev.sh restart races and the 429/503 mix-up; agent prompt v3; removed purple and gradients from the UI. Project submitted on AccioJob.
 
 ## 2026-12-21

@@ -119,7 +119,7 @@ scripts/dev.sh stop
 
 ```bash
 OFFLINE=1 scripts/dev.sh start     # mock providers only (deterministic), real keys ignored
-uv run pytest                      # 26 tests: units + integration against the running stack (mock upstream)
+uv run pytest                      # 27 tests: units + integration against the running stack (mock upstream)
 uv run python -m agent.orders      # refund policy self-check
 uv run python loadtest/run.py --concurrency 50 --requests 1000
 ```

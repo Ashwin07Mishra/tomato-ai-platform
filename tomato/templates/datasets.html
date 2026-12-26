@@ -2,7 +2,7 @@
 <div class="page-head"><div><h1>Eval datasets</h1><p class="sub">Inputs (prompt variables) with expected outputs. Scorers: <code>exact</code>, <code>contains</code>, <code>json_field:&lt;key&gt;</code>, or <code>judge</code> (an LLM judge via the gateway).</p></div></div>
 <div class="grid g-side" style="align-items:start">
 <div class="grid">
-{% for d in datasets %}<div class="card"><div class="card-head"><div><h2>{{d.name}}</h2><div class="small mute">team {{d.team}} · scorer <code>{{d.scorer}}</code></div></div><span class="badge blue">{{d.items}} items</span></div>
+{% for d in datasets %}<div class="card"><div class="card-head"><div><h2>{{d.name}}</h2><div class="small mute">team {{d.team}} · scorer <code>{{d.scorer}}</code></div></div><span class="badge blue">{{d['items']}} items</span></div>
 <details><summary class="card-body small" style="cursor:pointer;color:var(--brand-600);font-weight:600">Show items</summary>
 <div class="table-wrap"><table class="t"><thead><tr><th>#</th><th>Variables</th><th>Expected</th></tr></thead><tbody>{% for i in items[d.id] %}<tr><td class="mute">{{loop.index}}</td><td class="small">{% for k, v in i.variables.items() %}<div><span class="mute">{{k}}:</span> {{v}}</div>{% endfor %}</td><td><span class="badge">{{i.expected}}</span></td></tr>{% endfor %}</tbody></table></div></details></div>
 {% else %}<div class="card empty">No datasets yet.</div>{% endfor %}

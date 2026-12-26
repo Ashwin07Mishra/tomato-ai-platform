@@ -1,13 +1,13 @@
 {% extends "base.html" %}{% block title %}Teams · Tomato AI{% endblock %}{% block body %}
 <div class="page-head"><div><h1>Teams & keys</h1><p class="sub">Each product team gets API keys, a routing policy, budgets and guardrails. Changes reach the gateway in about 10 seconds, with no deploy.</p></div></div>
-<div class="grid g-side">
+<div class="grid g-side wide">
 <div class="card"><div class="table-wrap"><table class="t"><thead><tr><th>Team</th><th>Policy</th><th class="n">RPM / key</th><th>Budget used (month)</th><th class="n">Tokens</th><th class="n">Keys</th><th class="n">Req 24h</th></tr></thead><tbody>
 {% for t in teams %}{% set used = (t.spend_inr / (t.budget_inr|float)) if t.budget_inr else None %}
 <tr><td class="strong"><a href="/admin/teams/{{t.id}}">{{t.name}}</a>{% if t.blocked_topics %}<div class="small mute" style="font-weight:400">blocks: {{ t.blocked_topics|join(', ') }}</div>{% endif %}</td>
 <td><span class="badge {{'blue' if t.policy=='fastest' else 'slate' if t.policy=='best_quality' else 'green'}}">{{t.policy.replace('_',' ')}}</span></td>
 <td class="n">{{t.rpm or '∞'}}</td>
-<td style="min-width:200px">{% if used is not none %}<div style="display:flex;align-items:center;gap:10px"><div class="bar {{'' if used>0.8 else 'green'}}" style="flex:1"><i style="width:{{ [used*100,100]|min }}%"></i></div><span class="small mono nowrap">{{t.spend_inr|inr}} / ₹{{ "%.0f"|format(t.budget_inr) }}</span></div>{% else %}<span class="small mono">{{t.spend_inr|inr}}</span> <span class="mute small">· no budget</span>{% endif %}</td>
-<td class="n">{{"{:,}".format(t.tokens)}}</td><td class="n">{{t.keys}}</td><td class="n">{{t.req_24h}}</td></tr>
+<td style="min-width:170px">{% if used is not none %}<div style="display:flex;align-items:center;gap:10px"><div class="bar {{'' if used>0.8 else 'green'}}" style="flex:1"><i style="width:{{ [used*100,100]|min }}%"></i></div><span class="small mono nowrap">{{t.spend_inr|inr}} / ₹{{ "%.0f"|format(t.budget_inr) }}</span></div>{% else %}<span class="small mono">{{t.spend_inr|inr}}</span> <span class="mute small">· no budget</span>{% endif %}</td>
+<td class="n">{{"{:,}".format(t.tokens)}}</td><td class="n">{{t["keys"]}}</td><td class="n">{{t.req_24h}}</td></tr>
 {% else %}<tr><td colspan="7" class="empty">No teams yet.</td></tr>{% endfor %}</tbody></table></div></div>
 <div class="card" style="align-self:start"><div class="card-head"><h2>New team</h2></div><form method="post" class="card-body">
 <div class="field"><label>Name</label><input name="name" required placeholder="e.g. search-ranking"></div>

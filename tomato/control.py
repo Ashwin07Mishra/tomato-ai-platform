@@ -1,17 +1,24 @@
 """Control plane: admin UI + dashboard for teams, keys, budgets, policies, routes, prompt registry, datasets, evals, traces."""
 import base64
+import binascii
 import hashlib
 import hmac
 import json
+import logging
 import time
 import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import Annotated
 
+import asyncpg
 import httpx
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
+from pydantic import BeforeValidator
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from . import auth, catalog, db, limits, prompts, settings
 
@@ -21,6 +28,7 @@ templates.env.filters["inr"] = lambda v: f"₹{float(v or 0):,.4f}"
 templates.env.filters["ms"] = lambda v: "–" if v is None else f"{float(v):,.0f} ms"
 templates.env.filters["pct"] = lambda v: "–" if v is None else f"{float(v) * 100:.1f}%"
 POLICIES = ["cheapest", "fastest", "best_quality"]
+OptInt = Annotated[int | None, BeforeValidator(lambda v: v or None)]  # filter forms send "" for "all"
 PERIODS = {"1h": ("1 hour", "1 minute"), "24h": ("24 hours", "15 minutes"), "7d": ("7 days", "2 hours"), "30d": ("30 days", "1 day")}
 
 
@@ -40,14 +48,22 @@ def _sign(v: str) -> str:
     return v + "." + hmac.new(settings.SECRET_KEY.encode(), v.encode(), hashlib.sha256).hexdigest()
 
 
+def _is_admin(user, pw) -> bool:
+    return (hmac.compare_digest(str(user).encode(), settings.ADMIN_USER.encode())
+            and hmac.compare_digest(str(pw).encode(), settings.ADMIN_PASSWORD.encode()))
+
+
 def _logged_in(request: Request) -> bool:
     tok = request.cookies.get("tomato_admin", "")
     if tok and hmac.compare_digest(_sign(tok.rpartition(".")[0]), tok) and float(tok.split("|")[-1].split(".")[0]) > time.time():
         return True
     a = request.headers.get("authorization", "")
     if a.lower().startswith("basic "):
-        user, _, pw = base64.b64decode(a[6:]).decode(errors="ignore").partition(":")
-        return hmac.compare_digest(user, settings.ADMIN_USER) and hmac.compare_digest(pw, settings.ADMIN_PASSWORD)
+        try:
+            user, _, pw = base64.b64decode(a[6:]).decode(errors="ignore").partition(":")
+        except binascii.Error:
+            return False
+        return _is_admin(user, pw)
     return False
 
 
@@ -65,6 +81,31 @@ def page(request, name, **ctx):
     return templates.TemplateResponse(request, name, ctx)
 
 
+def found(row):
+    if row is None:
+        raise HTTPException(404, "That page or record does not exist.")
+    return row
+
+
+@app.exception_handler(StarletteHTTPException)
+@app.exception_handler(RequestValidationError)
+@app.exception_handler(asyncpg.IntegrityConstraintViolationError)
+@app.exception_handler(asyncpg.DataError)
+@app.exception_handler(ValueError)
+@app.exception_handler(KeyError)
+async def on_error(request: Request, e: Exception):
+    code, msg = 400, "Some of the values sent are missing or not valid."
+    if isinstance(e, StarletteHTTPException):
+        code, msg = e.status_code, e.detail
+    elif isinstance(e, asyncpg.UniqueViolationError):
+        code, msg = 409, "Something with that name already exists."
+    else:
+        logging.getLogger("tomato.control").warning("bad request %s: %r", request.url.path, e)
+    if request.url.path.startswith("/api/"):
+        return JSONResponse({"error": msg}, status_code=code)
+    return templates.TemplateResponse(request, "error.html", {"code": code, "msg": msg}, status_code=code)
+
+
 @app.get("/")
 async def root():
     return RedirectResponse("/admin", 303)
@@ -78,9 +119,10 @@ async def login_form(request: Request):
 @app.post("/admin/login")
 async def login(request: Request):
     f = await request.form()
-    if hmac.compare_digest(str(f.get("username")), settings.ADMIN_USER) and hmac.compare_digest(str(f.get("password")), settings.ADMIN_PASSWORD):
+    if _is_admin(f.get("username"), f.get("password")):
         r = RedirectResponse("/admin", 303)
-        r.set_cookie("tomato_admin", _sign(f"{settings.ADMIN_USER}|{int(time.time()) + 7 * 86400}"), httponly=True, samesite="lax")
+        r.set_cookie("tomato_admin", _sign(f"{settings.ADMIN_USER}|{int(time.time()) + 7 * 86400}"), httponly=True, samesite="lax",
+                     secure=request.url.scheme == "https")
         return r
     return page(request, "login.html", error="Wrong username or password.")
 
@@ -137,14 +179,14 @@ async def stats(period: str, team_id: int | None = None) -> dict:
 
 
 @app.get("/admin", response_class=HTMLResponse)
-async def dashboard(request: Request, period: str = "24h", team: int | None = None):
-    teams = await db.pool.fetch("SELECT id, name FROM teams ORDER BY name")
+async def dashboard(request: Request, period: str = "24h", team: OptInt = None):
+    teams = await db.pool.fetch("SELECT id, name FROM teams ORDER BY name LIKE 'eval-%', name")
     return page(request, "dashboard.html", s=await stats(period, team), period=period, periods=list(PERIODS),
                 teams=teams, team_id=team)
 
 
 @app.get("/api/admin/stats")
-async def stats_api(period: str = "24h", team: int | None = None):
+async def stats_api(period: str = "24h", team: OptInt = None):
     return JSONResponse(json.loads(json.dumps(await stats(period, team), default=str)))
 
 
@@ -167,7 +209,7 @@ async def teams_page(request: Request):
     rows = await db.pool.fetch("""
         SELECT t.*, (SELECT count(*) FROM api_keys k WHERE k.team_id = t.id AND NOT k.revoked) AS keys,
                (SELECT count(*) FROM traces tr WHERE tr.team_id = t.id AND tr.ts > now() - interval '24 hours') AS req_24h
-        FROM teams t ORDER BY t.name""")
+        FROM teams t ORDER BY t.name LIKE 'eval-%', t.name""")  # throwaway test-hook teams last
     teams = []
     for r in rows:
         teams.append({**dict(r), **await limits.usage(r["id"])})
@@ -182,7 +224,7 @@ async def create_team(request: Request):
 
 
 async def _team_ctx(team_id: int) -> dict:
-    team = await db.pool.fetchrow("SELECT * FROM teams WHERE id=$1", team_id)
+    team = found(await db.pool.fetchrow("SELECT * FROM teams WHERE id=$1", team_id))
     keys = await db.pool.fetch("SELECT * FROM api_keys WHERE team_id=$1 ORDER BY revoked, id DESC", team_id)
     routes = await db.pool.fetch("SELECT * FROM routes WHERE team_id=$1 ORDER BY name", team_id)
     return {"team": team, "keys": keys, "routes": routes, "usage": await limits.usage(team_id), "policies": POLICIES,
@@ -251,7 +293,7 @@ async def prompts_page(request: Request):
         SELECT p.*, t.name AS team, (SELECT max(version) FROM prompt_versions v WHERE v.prompt_id = p.id) AS latest,
                (SELECT version FROM prompt_labels l WHERE l.prompt_id = p.id AND l.label = 'production') AS production
         FROM prompts p JOIN teams t ON t.id = p.team_id ORDER BY t.name, p.name""")
-    teams = await db.pool.fetch("SELECT id, name FROM teams ORDER BY name")
+    teams = await db.pool.fetch("SELECT id, name FROM teams ORDER BY name LIKE 'eval-%', name")
     return page(request, "prompts.html", prompts=rows, teams=teams)
 
 
@@ -265,7 +307,7 @@ async def create_prompt(request: Request):
 
 @app.get("/admin/prompts/{pid}", response_class=HTMLResponse)
 async def prompt_page(request: Request, pid: int):
-    p = await db.pool.fetchrow("SELECT p.*, t.name AS team FROM prompts p JOIN teams t ON t.id=p.team_id WHERE p.id=$1", pid)
+    p = found(await db.pool.fetchrow("SELECT p.*, t.name AS team FROM prompts p JOIN teams t ON t.id=p.team_id WHERE p.id=$1", pid))
     versions = await db.pool.fetch("SELECT * FROM prompt_versions WHERE prompt_id=$1 ORDER BY version DESC", pid)
     labels = {r["label"]: r["version"] for r in await db.pool.fetch("SELECT * FROM prompt_labels WHERE prompt_id=$1", pid)}
     datasets = await db.pool.fetch("SELECT * FROM datasets WHERE team_id=$1 ORDER BY name", p["team_id"])
@@ -317,7 +359,7 @@ async def datasets_page(request: Request):
     rows = await db.pool.fetch("""SELECT d.*, t.name AS team, (SELECT count(*) FROM dataset_items i WHERE i.dataset_id=d.id) AS items
                                   FROM datasets d JOIN teams t ON t.id=d.team_id ORDER BY t.name, d.name""")
     items = {r["id"]: await db.pool.fetch("SELECT * FROM dataset_items WHERE dataset_id=$1 ORDER BY id LIMIT 100", r["id"]) for r in rows}
-    teams = await db.pool.fetch("SELECT id, name FROM teams ORDER BY name")
+    teams = await db.pool.fetch("SELECT id, name FROM teams ORDER BY name LIKE 'eval-%', name")
     return page(request, "datasets.html", datasets=rows, items=items, teams=teams)
 
 
@@ -355,7 +397,7 @@ async def eval_report(rid: int) -> dict:
                percentile_cont(0.95) WITHIN GROUP (ORDER BY latency_ms) AS p95,
                avg(cost_inr) AS avg_cost, sum(cost_inr) AS total_cost, count(error) AS errors
         FROM eval_results WHERE run_id=$1 GROUP BY version, model ORDER BY accuracy DESC NULLS LAST, avg_cost""", rid)
-    return {"run": run, "summary": summary}
+    return {"run": found(run), "summary": summary}
 
 
 @app.get("/admin/evals/{rid}", response_class=HTMLResponse)
@@ -379,7 +421,7 @@ async def eval_api(rid: int):
 # ---------------------------------------------------------------- traces
 
 @app.get("/admin/traces", response_class=HTMLResponse)
-async def traces_page(request: Request, team: int | None = None, session: str | None = None, status: str | None = None,
+async def traces_page(request: Request, team: OptInt = None, session: str | None = None, status: str | None = None,
                       provider: str | None = None, limit: int = 100):
     conds, args = [], []
     for col, val in (("team_id", team), ("session", session), ("provider", provider)):
@@ -395,14 +437,14 @@ async def traces_page(request: Request, team: int | None = None, session: str | 
                                           tr.overhead_ms, tr.prompt_tokens, tr.completion_tokens, tr.cost_inr, tr.cache, tr.fallback,
                                           tr.session, tr.prompt_name, tr.prompt_version, tr.error, tr.pii, t.name AS team
                                    FROM traces tr LEFT JOIN teams t ON t.id=tr.team_id {where} ORDER BY tr.ts DESC LIMIT {min(limit, 500)}""", *args)
-    teams = await db.pool.fetch("SELECT id, name FROM teams ORDER BY name")
+    teams = await db.pool.fetch("SELECT id, name FROM teams ORDER BY name LIKE 'eval-%', name")
     return page(request, "traces.html", rows=rows, teams=teams, f={"team": team, "session": session, "status": status, "provider": provider})
 
 
 @app.get("/admin/traces/{tid}", response_class=HTMLResponse)
-async def trace_page(request: Request, tid: str):
-    row = await db.pool.fetchrow("SELECT tr.*, t.name AS team FROM traces tr LEFT JOIN teams t ON t.id=tr.team_id WHERE tr.id=$1", uuid.UUID(tid))
-    return page(request, "trace.html", t=row)
+async def trace_page(request: Request, tid: uuid.UUID):
+    row = await db.pool.fetchrow("SELECT tr.*, t.name AS team FROM traces tr LEFT JOIN teams t ON t.id=tr.team_id WHERE tr.id=$1", tid)
+    return page(request, "trace.html", t=found(row))
 
 
 # ---------------------------------------------------------------- providers, shadow traffic, A/B
@@ -410,7 +452,8 @@ async def trace_page(request: Request, tid: str):
 @app.get("/admin/insights", response_class=HTMLResponse)
 async def insights(request: Request):
     try:
-        breakers = httpx.get(f"{settings.GATEWAY_URL}/api/gateway/breakers", timeout=2).json()
+        async with httpx.AsyncClient(timeout=2) as c:  # async: in the single-container build the gateway is this same event loop
+            breakers = (await c.get(f"{settings.GATEWAY_URL}/api/gateway/breakers")).json()
     except Exception as e:
         breakers = {"error": str(e)}
     shadow = await db.pool.fetch("""

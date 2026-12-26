@@ -1,5 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🍅</text></svg>">
 <title>Tomato · Refund help</title>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
 <style>
@@ -7,7 +8,7 @@
 *{box-sizing:border-box}body{margin:0;font:14px/1.55 Inter,system-ui,sans-serif;color:var(--ink);background:var(--bg);height:100vh;display:grid;grid-template-columns:1fr 380px;-webkit-font-smoothing:antialiased}
 .chat{display:flex;flex-direction:column;height:100vh;min-width:0}
 header{display:flex;align-items:center;gap:12px;padding:14px 24px;background:#fff;border-bottom:1px solid var(--line)}
-.mark{width:36px;height:36px;border-radius:11px;background:#e5402f;display:grid;place-items:center;font-size:19px;box-shadow:0 6px 18px -8px #e5402f}
+.mark{flex:none;width:36px;height:36px;border-radius:11px;background:#e5402f;display:grid;place-items:center;font-size:19px;box-shadow:0 6px 18px -8px #e5402f}
 header h1{font-size:15px;margin:0;letter-spacing:-.01em}header .sub{font-size:12px;color:var(--mute);display:flex;align-items:center;gap:6px}
 .live{width:7px;height:7px;border-radius:50%;background:#16a34a;box-shadow:0 0 0 3px #dcfce7}
 header .act{margin-left:auto;display:flex;gap:8px}
@@ -45,6 +46,7 @@ aside h3{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(
 .order .top{display:flex;justify-content:space-between;font-weight:600}.order .who{color:var(--mute);font-size:12px;margin-top:2px}
 .tag{font-size:11px;font-weight:600;padding:1px 7px;border-radius:999px;background:#f1f5f9;color:var(--ink-2)}.tag.late{background:#fffbeb;color:#b45309}
 @media (max-width:1000px){body{grid-template-columns:1fr}aside{display:none}}
+@media (max-width:600px){header .sub{display:none}header{padding:12px 14px}header h1{white-space:nowrap}}
 </style></head><body>
 <section class="chat">
 <header><div class="mark">🍅</div><div><h1>Tomato refund help</h1><div class="sub"><span class="live"></span>AI agent · every model call goes through the Tomato AI gateway</div></div>
