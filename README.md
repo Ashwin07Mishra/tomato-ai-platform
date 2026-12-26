@@ -27,7 +27,7 @@ Load test: [loadtest/RESULTS.md](loadtest/RESULTS.md).
 
 | where | login |
 |---|---|
-| Admin UI | user `admin`, password: ask the repo owner. Local default: `admin` / `admin` |
+| Admin UI | user `admin`, password `JOWRGtC6NQsq20BX` (a throwaway login for this demo, published on purpose). Local default: `admin` / `admin` |
 | API keys | create one in Admin → Teams → *Create key*, or with the test hook `POST /api/eval/team` |
 | Seeded teams | `customer-support`, `growth-marketing`, `refund-agent`, `data-science` (keys are printed once by `python -m tomato.seed`) |
 
@@ -143,9 +143,9 @@ cache exact/semantic hits plus number, negation and team isolation, trace fields
 | M8 | Refund agent with tools on a mock orders DB through the gateway | ✅ | runs end to end on real models: 5 tools, refund policy in code, its system prompt served from the registry (v2 fixed an under-refund seen in v1, v3 a refund announced before it was issued), traces grouped by session |
 | G1 | Admin UI for teams, keys, budgets, policies | ✅ | plus routes, A/B variants, shadow, prompts, datasets, evals |
 | G2 | Load test, 50 concurrent streams, overhead p95 < 50 ms | ✅ | **47 ms** p95 with the cache on every request (worst case), **10 ms** with it off; see [results](loadtest/RESULTS.md) for the cache-timeout caveat |
-| G3 | Shadow traffic + comparison report | ✅ built | per-team shadow model and sample rate, off the hot path; report on Admin → Providers · Shadow · A/B |
+| G3 | Shadow traffic + comparison report | ✅ | live on `growth-marketing`; per-team shadow model and sample rate, off the hot path; report on Admin → Providers · Shadow · A/B |
 | Bonus | MCP server | ✅ | 6 tools (spend by team/day, team stats, provider health, errors, prompt versions, budgets); stdio + HTTP |
-| Bonus | A/B routing with online metrics | ✅ built | weighted variants per route; latency, error, ₹ and `/v1/feedback` score per variant |
+| Bonus | A/B routing with online metrics | ✅ | live on the `support-ab` route; weighted variants per route; latency, error, ₹ and `/v1/feedback` score per variant |
 | Bonus | Hindi PII | ✅ partial | Devanagari digits in phones/Aadhaar; Hindi negations in the cache guard. Names/addresses not detected |
 | – | Deployment (live URL) | ✅ | https://tomato-ai-platform-lake.vercel.app on Vercel + Neon + Upstash; compose + Caddy also provided for a VM |
 | – | Anthropic native adapter | ✗ not built | every enabled provider uses the OpenAI wire format; the adapter seam is `tomato/providers.py` |
