@@ -6,22 +6,18 @@ import os
 import sys
 from datetime import date, datetime, timedelta, timezone
 
-import asyncpg
 from mcp.server.mcpserver import MCPServer
 
-from . import settings
+from . import db
 
 server = MCPServer("tomato-platform", instructions=(
     "Analytics over Tomato's LLM gateway: spend, latency, errors, cache and fallbacks per team, provider health, "
     "prompt versions. Money is in Indian rupees (INR). Dates are UTC."))
-_pool: asyncpg.Pool | None = None
 
 
 async def q(sql: str, *args) -> list[dict]:
-    global _pool
-    if _pool is None:
-        _pool = await asyncpg.create_pool(settings.DATABASE_URL, min_size=1, max_size=4)
-    return json.loads(json.dumps([dict(r) for r in await _pool.fetch(sql, *args)], default=str))
+    await db.connect(min_size=1, max_size=4)
+    return json.loads(json.dumps([dict(r) for r in await db.pool.fetch(sql, *args)], default=str))
 
 
 def _day_range(day: str) -> tuple[datetime, datetime]:
@@ -109,6 +105,7 @@ def http_app():
             if auth != f"Bearer {token}":
                 return await JSONResponse({"error": "unauthorized"}, status_code=401)(scope, receive, send)
         return await app(scope, receive, send)
+    guarded.router = app.router  # tomato.serve starts the session manager through the inner app's lifespan
     return guarded
 
 

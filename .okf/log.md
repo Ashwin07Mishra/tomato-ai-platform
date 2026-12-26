@@ -1,3 +1,7 @@
+## 2026-12-27
+
+* **Update**: Session 3. Deployed to https://tomato-ai-platform-lake.vercel.app; fixed multi-instance bugs, dev.sh restart races and the 429/503 mix-up; agent prompt v3; removed purple and gradients from the UI. Submission form still to be sent by the user.
+
 ## 2026-12-21
 
 * **Update**: Session 2. Real Groq + Gemini keys in `.env`; catalog updated to the currently served models; fixed Gemini thought_signature portability, eval pacing, orphaned processes; agent prompt v2 promoted via the API; real eval run (v2 100% vs v1 85/65%). UI redesigned. Created the public GitHub repo and pushed. Free-hosting research done; deploy is waiting on the user's choice of host.

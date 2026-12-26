@@ -14,7 +14,7 @@
 <div class="card"><div class="card-head"><h2>Request lifecycle</h2></div><div class="card-body kv">
 <div class="k">Cache</div><div>{% if t.cache=='hit' %}<span class="badge green">hit</span>{% else %}<span class="badge">{{t.cache or 'off'}}</span>{% endif %}</div>
 <div class="k">Fallback</div><div>{% if t.fallback %}<span class="badge amber">yes</span>{% else %}<span class="mute">no</span>{% endif %}</div>
-<div class="k">Prompt</div><div>{% if t.prompt_name %}<span class="badge violet">{{t.prompt_name}} v{{t.prompt_version}}</span>{% else %}<span class="mute">–</span>{% endif %}</div>
+<div class="k">Prompt</div><div>{% if t.prompt_name %}<span class="badge slate">{{t.prompt_name}} v{{t.prompt_version}}</span>{% else %}<span class="mute">–</span>{% endif %}</div>
 <div class="k">PII redacted</div><div>{% if t.pii %}{% for k, v in t.pii.items() %}<span class="badge red">{{k}} × {{v}}</span> {% endfor %}{% else %}<span class="mute">none</span>{% endif %}</div>
 <div class="k">Schema</div><div>{{t.schema_status or '–'}}</div>
 <div class="k">A/B variant</div><div>{{t.variant or '–'}}</div>
@@ -28,7 +28,7 @@
 </div>
 <div class="grid g2 section">
 <div class="card"><div class="card-head"><h2>Request</h2><span class="hint">redacted: what the provider saw</span></div><div class="card-body">
-{% for m in t.request or [] %}<div class="msg"><div class="role"><span class="badge {{'violet' if m.role=='system' else 'blue' if m.role=='user' else 'amber' if m.role=='tool' else 'green'}}">{{m.role}}</span></div><div class="content">{{ (m.content if m.content is string else m.content|tojson) if m.content else '' }}{% if m.tool_calls %}{% for tc in m.tool_calls %}<div class="mono small">🔧 {{tc.function.name}}({{tc.function.arguments}})</div>{% endfor %}{% endif %}</div></div>
+{% for m in t.request or [] %}<div class="msg"><div class="role"><span class="badge {{'slate' if m.role=='system' else 'blue' if m.role=='user' else 'amber' if m.role=='tool' else 'green'}}">{{m.role}}</span></div><div class="content">{{ (m.content if m.content is string else m.content|tojson) if m.content else '' }}{% if m.tool_calls %}{% for tc in m.tool_calls %}<div class="mono small">🔧 {{tc.function.name}}({{tc.function.arguments}})</div>{% endfor %}{% endif %}</div></div>
 {% else %}<span class="mute">–</span>{% endfor %}</div></div>
 <div class="card"><div class="card-head"><h2>Response</h2><span class="hint">redacted</span></div><div class="card-body">
 {% if t.response %}{% if t.response.content %}<div class="content" style="white-space:pre-wrap">{{t.response.content}}</div>{% endif %}

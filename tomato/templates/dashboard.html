@@ -32,14 +32,13 @@
 {% else %}<tr><td colspan="9" class="empty">No traffic in this period.</td></tr>{% endfor %}</tbody></table></div></div>
 <div class="card section"><div class="card-head"><h2>By provider & model</h2></div>
 <div class="table-wrap"><table class="t"><thead><tr><th>Provider</th><th>Model</th><th class="n">Requests</th><th class="n">Spend</th><th class="n">p95</th><th class="n">Error rate</th></tr></thead><tbody>
-{% for r in s.by_model %}<tr><td><span class="badge {{'green' if r.provider=='cache' else 'violet' if r.provider=='groq' else 'blue' if r.provider=='gemini' else ''}}">{{r.provider}}</span></td><td class="mono">{{r.model}}</td><td class="n">{{ "{:,}".format(r.requests) }}</td><td class="n">{{r.spend|inr}}</td><td class="n">{{r.p95|ms}}</td><td class="n">{{r.error_rate|pct}}</td></tr>
+{% for r in s.by_model %}<tr><td><span class="badge {{'green' if r.provider=='cache' else 'slate' if r.provider=='groq' else 'blue' if r.provider=='gemini' else ''}}">{{r.provider}}</span></td><td class="mono">{{r.model}}</td><td class="n">{{ "{:,}".format(r.requests) }}</td><td class="n">{{r.spend|inr}}</td><td class="n">{{r.p95|ms}}</td><td class="n">{{r.error_rate|pct}}</td></tr>
 {% else %}<tr><td colspan="6" class="empty">No traffic yet.</td></tr>{% endfor %}</tbody></table></div></div>
 <script>
 const S={{ s.series|tojson }};const L=S.map(x=>x.t);
-const grad=(ctx,c)=>{const g=ctx.chart.ctx.createLinearGradient(0,0,0,240);g.addColorStop(0,c+"33");g.addColorStop(1,c+"00");return g;};
 new Chart(lat,{type:'line',data:{labels:L,datasets:[
- {label:'p50',data:S.map(x=>x.p50),borderColor:'#2563eb',backgroundColor:c=>grad(c,'#2563eb'),fill:true,tension:.35},
- {label:'p95',data:S.map(x=>x.p95),borderColor:'#e5402f',backgroundColor:c=>grad(c,'#e5402f'),fill:true,tension:.35}]},options:{scales:{y:{beginAtZero:true}}}});
+ {label:'p50',data:S.map(x=>x.p50),borderColor:'#2563eb',backgroundColor:'#2563eb',fill:false,tension:.35},
+ {label:'p95',data:S.map(x=>x.p95),borderColor:'#e5402f',backgroundColor:'#e5402f',fill:false,tension:.35}]},options:{scales:{y:{beginAtZero:true}}}});
 new Chart(vol,{data:{labels:L,datasets:[
  {type:'bar',label:'requests',data:S.map(x=>x.n),backgroundColor:'#cbd5e1',borderRadius:4,yAxisID:'y'},
  {type:'line',label:'error %',data:S.map(x=>x.err*100),borderColor:'#dc2626',yAxisID:'y1',tension:.35},

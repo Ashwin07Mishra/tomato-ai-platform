@@ -1,7 +1,8 @@
 .venv
 .run
 .git
-.env
+.env*
+.vercel
 **/__pycache__
 agent/orders.db
 .pytest_cache

@@ -17,6 +17,8 @@ async def _init_conn(conn):
 
 async def connect(min_size=2, max_size=20):
     global pool, redis
+    if pool:  # tomato.serve runs every service in one process on one shared pool
+        return
     conn = await asyncpg.connect(settings.DATABASE_URL)
     try:  # serialize concurrent schema setup across services
         await conn.execute("SELECT pg_advisory_lock(424242)")
@@ -29,7 +31,9 @@ async def connect(min_size=2, max_size=20):
 
 
 async def close():
-    if pool:
-        await pool.close()
-    if redis:
-        await redis.aclose()
+    global pool, redis
+    p, r, pool, redis = pool, redis, None, None
+    if p:
+        await p.close()
+    if r:
+        await r.aclose()

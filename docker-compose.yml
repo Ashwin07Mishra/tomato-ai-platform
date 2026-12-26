@@ -53,9 +53,8 @@ services:
     command: ["uvicorn", "agent.app:app", "--host", "0.0.0.0", "--port", "8002"]
     environment:
       DATABASE_URL: postgresql://tomato:${POSTGRES_PASSWORD}@postgres:5432/tomato
+      REDIS_URL: redis://redis:6379/0
       GATEWAY_URL: http://gateway:8000
-      ORDERS_DB: /data/orders.db
-    volumes: [agentdata:/data]
     depends_on: [gateway, seed]
 
   mcp:                # MCP server over the platform (bonus), streamable HTTP behind MCP_TOKEN
@@ -75,4 +74,4 @@ services:
     volumes: [./Caddyfile:/etc/caddy/Caddyfile:ro, caddydata:/data]
     depends_on: [gateway, control, agent]
 
-volumes: { pgdata: {}, redisdata: {}, caddydata: {}, agentdata: {} }
+volumes: { pgdata: {}, redisdata: {}, caddydata: {} }

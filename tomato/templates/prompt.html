@@ -7,7 +7,7 @@
 <div class="table-wrap"><table class="t"><thead><tr><th style="width:110px">Version</th><th>Template</th><th>Params</th><th style="width:230px"></th></tr></thead><tbody>
 {% for v in versions %}<tr><td><b>v{{v.version}}</b>{% for l, lv in labels.items() if lv==v.version %}<div><span class="badge {{'green' if l=='production' else 'amber'}}">{{l}}</span></div>{% endfor %}<div class="small mute">{{v.created_at.strftime('%d %b %H:%M')}}</div></td>
 <td>{% if v.note %}<div class="small" style="margin-bottom:6px;color:var(--ink-2)">📝 {{v.note}}</div>{% endif %}
-{% for m in v.messages %}<div class="msg"><div class="role"><span class="badge {{'violet' if m.role=='system' else 'blue'}}">{{m.role}}</span></div><div class="content">{{ m.content|truncate(420) }}</div></div>{% endfor %}
+{% for m in v.messages %}<div class="msg"><div class="role"><span class="badge {{'slate' if m.role=='system' else 'blue'}}">{{m.role}}</span></div><div class="content">{{ m.content|truncate(420) }}</div></div>{% endfor %}
 {% if v.variables %}<div class="small mute">variables: {% for x in v.variables %}<code>{{x}}</code> {% endfor %}</div>{% endif %}</td>
 <td><code>{{ v.params|tojson }}</code></td>
 <td class="right">{% for l in ['production','staging'] %}{% if labels.get(l) != v.version %}<form method="post" action="/admin/prompts/{{p.id}}/promote" class="inline"><input type="hidden" name="version" value="{{v.version}}"><input type="hidden" name="label" value="{{l}}"><button class="btn sm {{'' if l=='production' else 'secondary'}}">{{ 'Promote' if l=='production' else '→ staging' }}</button></form> {% endif %}{% endfor %}</td></tr>{% endfor %}

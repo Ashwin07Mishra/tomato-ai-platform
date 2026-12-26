@@ -9,5 +9,7 @@ RUN python -c "from fastembed import TextEmbedding; TextEmbedding('sentence-tran
 COPY tomato ./tomato
 COPY agent ./agent
 COPY loadtest ./loadtest
-EXPOSE 8000 8001 8002 8003
-CMD ["uvicorn", "tomato.gateway:app", "--host", "0.0.0.0", "--port", "8000"]
+# default: every service in one process (tomato/serve.py), for one-container hosts such as Vercel; compose overrides it per service
+ENV PORT=80
+EXPOSE 80 8000 8001 8002 8003
+CMD ["python", "-m", "tomato.serve"]

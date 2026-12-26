@@ -1,6 +1,7 @@
 """Tomato refund-resolution agent. It talks to LLMs only through the Tomato gateway (OpenAI SDK, base_url = gateway).
 Its system prompt comes from the prompt registry (refund-agent-system @ production); every LLM call carries
 X-Tomato-Session so the whole conversation is one filterable group of traces."""
+import base64
 import json
 import os
 import uuid
@@ -12,34 +13,44 @@ from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse
 from openai import APIStatusError, AsyncOpenAI
 
+from tomato import auth, db
+
 from . import orders
 
 GATEWAY = os.environ.get("GATEWAY_URL", "http://127.0.0.1:8000")
 MODEL = os.environ.get("AGENT_MODEL", "auto")
 MAX_STEPS = 8
-SESSIONS: dict[str, list] = {}  # ponytail: in-memory history, lost on restart; move to Redis if the agent scales out
+SESSION_TTL = 86400
 client: AsyncOpenAI | None = None
 
 
 @asynccontextmanager
 async def lifespan(app):
     global client
-    orders.init()
-    key = os.environ.get("AGENT_API_KEY")
-    if not key:  # bootstrap a key for the refund-agent team (the only platform access the agent has besides the gateway)
-        from tomato import auth, db
-        await db.connect(min_size=1, max_size=2)
-        key = await auth.service_key("refund-agent")
-        await db.close()
+    # platform access besides the gateway: Redis for conversation state, and bootstrapping its own API key
+    await db.connect(min_size=1, max_size=2)
+    key = os.environ.get("AGENT_API_KEY") or await auth.service_key("refund-agent")
     client = AsyncOpenAI(base_url=f"{GATEWAY}/v1", api_key=key, max_retries=0, timeout=90)
     yield
+    await db.close()
 
 
 app = FastAPI(title="Tomato refund agent", lifespan=lifespan)
 
 
-async def run_turn(session: str, text: str) -> dict:
-    history = SESSIONS.setdefault(session, [])
+# ponytail: last write wins if one session sends two messages at once; add a per-session lock if that becomes real
+async def load(session: str) -> list:
+    s = json.loads(await db.redis.get(f"agent:{session}") or "{}")
+    orders.init(base64.b64decode(s["orders"]) if s else None)
+    return s.get("history", [])
+
+
+async def save(session: str, history: list):
+    state = {"history": history, "orders": base64.b64encode(orders.conn().serialize()).decode()}
+    await db.redis.set(f"agent:{session}", json.dumps(state), ex=SESSION_TTL)
+
+
+async def run_turn(session: str, text: str, history: list) -> dict:
     history.append({"role": "user", "content": text})
     steps = []
     for _ in range(MAX_STEPS):
@@ -69,11 +80,15 @@ async def run_turn(session: str, text: str) -> dict:
 @app.post("/chat")
 async def chat(request: Request):
     b = await request.json()
-    session = b.get("session") or "agent-" + uuid.uuid4().hex[:12]
+    session = str(b.get("session") or "agent-" + uuid.uuid4().hex[:12])[:100]
+    history = await load(session)
     try:
-        out = await run_turn(session, b["message"])
+        out = await run_turn(session, b["message"], history)
+        await save(session, history)
     except APIStatusError as e:  # gateway said no (budget, rate limit, blocked topic, outage): show it, keep history sane
-        SESSIONS.get(session, [None]).pop()
+        if history[-1]["role"] == "user":
+            history.pop()
+        await save(session, history)  # tools may already have run
         try:
             err = e.response.json()["error"]
         except Exception:
@@ -84,12 +99,13 @@ async def chat(request: Request):
 
 @app.post("/reset")
 async def reset(request: Request):
-    SESSIONS.pop((await request.json()).get("session"), None)
+    await db.redis.delete(f"agent:{(await request.json()).get('session')}")
     return {"ok": True}
 
 
 @app.get("/orders")
 async def list_all():
+    orders.init()
     with orders.conn() as c:
         rows = c.execute("""SELECT o.id, cu.name, cu.email, cu.phone, o.restaurant, o.total, o.delivered_at,
                                    max(0, o.actual_min - o.promised_min) AS minutes_late FROM orders o JOIN customers cu ON cu.id=o.customer_id ORDER BY o.id""").fetchall()

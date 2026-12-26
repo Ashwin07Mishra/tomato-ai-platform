@@ -44,6 +44,8 @@ DATASET = [
 ]
 
 AMOUNT_RULE = "\n- Refund exactly max_refund_inr from check_refund_eligibility (never less, never more) unless the customer asks for less."
+HONESTY_RULE = ("\n- When the customer wants a refund and eligibility allows it, call issue_refund in the same turn. "
+                "Never say a refund was processed unless issue_refund has returned a refund_id for it.")
 AGENT_SYSTEM = """You are Tomato's refund resolution agent. You help customers with problems on food delivery orders.
 Rules:
 - Always look up the order with get_order before deciding anything. If the customer has no order id, use list_orders with their email or phone.
@@ -102,8 +104,10 @@ async def main():
         await upsert_prompt(conn, ids["refund-agent"], "refund-agent-system", "System prompt of the refund resolution agent",
                             [([{"role": "system", "content": AGENT_SYSTEM.replace("{{amount_rule}}", "")}], {"temperature": 0.2}, "initial"),
                              ([{"role": "system", "content": AGENT_SYSTEM.replace("{{amount_rule}}", AMOUNT_RULE)}], {"temperature": 0.2},
-                              "v1 under-refunded (₹10 of an allowed ₹70): refund exactly max_refund_inr")],
-                            production=2)
+                              "v1 under-refunded (₹10 of an allowed ₹70): refund exactly max_refund_inr"),
+                             ([{"role": "system", "content": AGENT_SYSTEM.replace("{{amount_rule}}", AMOUNT_RULE + HONESTY_RULE)}], {"temperature": 0.2},
+                              "v2 once announced a refund before calling issue_refund")],
+                            production=3)
     for name, key in created.items():
         print(f"{name}: {key}")
     print(f"seeded; refund-classifier prompt id {pid}, dataset id {did}")

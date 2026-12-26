@@ -1,12 +1,11 @@
-"""Mock orders database (SQLite) and the refund agent's tools. The refund policy is deterministic code,
+"""Mock orders database (in-memory SQLite, one per conversation) and the refund agent's tools. The refund policy is deterministic code,
 not the LLM: the model decides what to call, this module decides what is allowed."""
 import json
-import os
 import sqlite3
+from contextvars import ContextVar
 from datetime import datetime, timedelta, timezone
-from pathlib import Path
 
-DB_PATH = os.environ.get("ORDERS_DB", str(Path(__file__).parent / "orders.db"))
+_db: ContextVar[sqlite3.Connection] = ContextVar("orders_db")
 FULL_ISSUES = {"not_delivered", "wrong_order", "inedible", "food_safety"}
 ITEM_ISSUES = {"missing_items", "wrong_items"}
 ISSUES = sorted(FULL_ISSUES | ITEM_ISSUES | {"late", "taste", "changed_mind"})
@@ -21,16 +20,18 @@ def _iso(d: datetime) -> str:
 
 
 def conn() -> sqlite3.Connection:
-    c = sqlite3.connect(DB_PATH)
+    return _db.get()
+
+
+def init(saved: bytes | None = None):
+    """Open this conversation's orders DB: a saved copy, or a freshly seeded one (order times are relative to now,
+    so a long-lived shared DB would drift past the 48 h refund window, and visitors would refund each other's orders)."""
+    c = sqlite3.connect(":memory:")
     c.row_factory = sqlite3.Row
-    return c
-
-
-def init(reset: bool = False):
-    with conn() as c:
-        if reset:
-            c.executescript("DROP TABLE IF EXISTS customers; DROP TABLE IF EXISTS orders; DROP TABLE IF EXISTS refunds; "
-                            "DROP TABLE IF EXISTS tickets; DROP TABLE IF EXISTS eligibility;")
+    _db.set(c)
+    if saved:
+        return c.deserialize(saved)
+    with c:
         c.executescript("""
         CREATE TABLE IF NOT EXISTS customers (id TEXT PRIMARY KEY, name TEXT, email TEXT, phone TEXT);
         CREATE TABLE IF NOT EXISTS orders (id TEXT PRIMARY KEY, customer_id TEXT, restaurant TEXT, items TEXT, total REAL,
@@ -39,8 +40,6 @@ def init(reset: bool = False):
         CREATE TABLE IF NOT EXISTS tickets (id INTEGER PRIMARY KEY AUTOINCREMENT, order_id TEXT, summary TEXT, created_at TEXT);
         CREATE TABLE IF NOT EXISTS eligibility (order_id TEXT PRIMARY KEY, decision TEXT, max_refund REAL, created_at TEXT);
         """)
-        if c.execute("SELECT count(*) FROM customers").fetchone()[0]:
-            return
         n = _now()
         c.executemany("INSERT INTO customers VALUES (?,?,?,?)", [
             ("C1", "Priya Sharma", "priya.sharma@example.com", "+91 98765 43210"),
@@ -198,8 +197,7 @@ def call(name: str, args: dict) -> dict:
 
 
 if __name__ == "__main__":  # self-check of the policy engine
-    DB_PATH = "/tmp/orders-selfcheck.db"
-    init(reset=True)
+    init()
     assert check_refund_eligibility("ORD-1001", "missing_items", ["raita"])["max_refund_inr"] == 60
     assert issue_refund("ORD-1001", 100, "x").get("error")                     # over the allowed amount
     check_refund_eligibility("ORD-1001", "missing_items", ["raita"])
@@ -211,4 +209,8 @@ if __name__ == "__main__":  # self-check of the policy engine
     assert check_refund_eligibility("ORD-1006", "inedible")["decision"] == "escalate"                 # > ₹2000
     assert check_refund_eligibility("ORD-1007", "food_safety")["decision"] == "full"
     assert list_orders(phone="98765 43210")["customer"] == "Priya Sharma"
+    init(conn().serialize())  # the refund survives a save/load round trip, and a new conversation starts clean
+    assert get_order("ORD-1001")["refunded_so_far"] == 60
+    init()
+    assert get_order("ORD-1001")["refunded_so_far"] == 0
     print("orders self-check ok")

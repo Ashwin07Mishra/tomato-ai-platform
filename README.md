@@ -18,16 +18,16 @@ Load test: [loadtest/RESULTS.md](loadtest/RESULTS.md).
 
 | what | URL |
 |---|---|
-| Gateway (OpenAI base URL) | `https://<DOMAIN>/v1` *(deployment pending)* |
-| Admin UI + dashboard | `https://<DOMAIN>/admin` |
-| Refund agent | `https://<DOMAIN>/agent/` |
-| MCP server | `https://<DOMAIN>/mcp` (Bearer `MCP_TOKEN`) |
+| Gateway (OpenAI base URL) | `https://tomato-ai-platform-lake.vercel.app/v1` |
+| Admin UI + dashboard | https://tomato-ai-platform-lake.vercel.app/admin |
+| Refund agent | https://tomato-ai-platform-lake.vercel.app/agent/ |
+| MCP server | `https://tomato-ai-platform-lake.vercel.app/mcp` (Bearer `MCP_TOKEN`) |
 
 ### Test logins
 
 | where | login |
 |---|---|
-| Admin UI | user `admin`, password = `ADMIN_PASSWORD` from the deployment's `.env` *(filled in at deploy)*. Local default: `admin` / `admin` |
+| Admin UI | user `admin`, password: ask the repo owner. Local default: `admin` / `admin` |
 | API keys | create one in Admin → Teams → *Create key*, or with the test hook `POST /api/eval/team` |
 | Seeded teams | `customer-support`, `growth-marketing`, `refund-agent`, `data-science` (keys are printed once by `python -m tomato.seed`) |
 
@@ -37,12 +37,12 @@ Any OpenAI SDK works; point `base_url` at the gateway.
 
 ```python
 from openai import OpenAI
-client = OpenAI(base_url="https://<DOMAIN>/v1", api_key="tmt-...")
+client = OpenAI(base_url="https://tomato-ai-platform-lake.vercel.app/v1", api_key="tmt-...")
 client.chat.completions.create(model="auto", stream=True, messages=[{"role": "user", "content": "hi"}])
 ```
 
 ```bash
-curl https://<DOMAIN>/v1/chat/completions -H "Authorization: Bearer $KEY" -d '{
+curl https://tomato-ai-platform-lake.vercel.app/v1/chat/completions -H "Authorization: Bearer $KEY" -d '{
   "model": "auto",
   "prompt": {"name": "refund-classifier", "label": "production", "variables": {"complaint": "my naan was missing"}},
   "messages": []
@@ -75,7 +75,23 @@ returns `{"api_key", "team_id"}`. `GET /api/eval/providers` returns `{"providers
 
 ## Setup
 
-### Docker (what the deployment runs)
+### Vercel (what the live link runs)
+
+One container (`Dockerfile`, `python -m tomato.serve`) runs every service in one process behind one port; Neon Postgres
+and Upstash Redis come from the Vercel marketplace. All on free plans, in Singapore.
+
+```bash
+vercel link
+vercel integration add neon --plan free_v3 -m region=sin1 -e production
+vercel integration add upstash/upstash-kv --plan free -m primaryRegion=sin1 -e production
+vercel env add GROQ_API_KEY production    # same for GEMINI_API_KEY, ADMIN_PASSWORD, SECRET_KEY, MCP_TOKEN, EVAL_HOOKS=1, PORT=80
+vercel deploy --prod
+python -m tomato.seed                     # once, with the production DATABASE_URL and REDIS_URL
+```
+
+The first request after ~5 idle minutes is a cold start (a few seconds).
+
+### Docker compose (one VM, services separate)
 
 ```bash
 cp .env.example .env        # set ≥2 provider keys, ADMIN_PASSWORD, SECRET_KEY, POSTGRES_PASSWORD, MCP_TOKEN, DOMAIN
@@ -103,7 +119,7 @@ scripts/dev.sh stop
 
 ```bash
 OFFLINE=1 scripts/dev.sh start     # mock providers only (deterministic), real keys ignored
-uv run pytest                      # 25 tests: units + integration against the running stack (mock upstream)
+uv run pytest                      # 26 tests: units + integration against the running stack (mock upstream)
 uv run python -m agent.orders      # refund policy self-check
 uv run python loadtest/run.py --concurrency 50 --requests 1000
 ```
@@ -122,16 +138,16 @@ cache exact/semantic hits plus number, negation and team isolation, trace fields
 | M3 | ₹ + token budgets, RPM, clear 429s, accurate accounting | ✅ | provider-reported usage (`include_usage` on streams); Lua admission in one round trip |
 | M4 | Semantic cache, threshold + TTL per team, isolation, hit rate | ✅ | exact + vector tiers, scope hash, number/negation guard, 20 ms budget, async indexing |
 | M5 | PII redaction (phone, email, Aadhaar, PAN), blocked topics, schema repair | ✅ | redaction before provider and in traces; restore for caller; topics: keyword → embedding → LLM judge in the grey zone |
-| M6 | Versioned prompts, datasets, v1 vs v2 × 2 models, promote without deploy | ✅ | real run: **v2 100% on both models** vs v1 85% (gemini-3.5-flash-lite) / 65% (gpt-oss-20b), with p50 latency and ₹/call per cell |
+| M6 | Versioned prompts, datasets, v1 vs v2 × 2 models, promote without deploy | ✅ | real run: **v2 100% on both models** vs v1 80% (gemini-3.5-flash-lite) / 60% (gpt-oss-20b), see `/admin/evals/1` on the live site, with p50 latency and ₹/call per cell |
 | M7 | Trace per request, dashboard p50/p95, error rate, spend by team | ✅ | async via Redis Streams; dashboard, trace explorer, per-session view |
-| M8 | Refund agent with tools on a mock orders DB through the gateway | ✅ | runs end to end on real models: 5 tools, refund policy in code, its system prompt served from the registry (v2 fixed an under-refund seen in v1), traces grouped by session |
+| M8 | Refund agent with tools on a mock orders DB through the gateway | ✅ | runs end to end on real models: 5 tools, refund policy in code, its system prompt served from the registry (v2 fixed an under-refund seen in v1, v3 a refund announced before it was issued), traces grouped by session |
 | G1 | Admin UI for teams, keys, budgets, policies | ✅ | plus routes, A/B variants, shadow, prompts, datasets, evals |
 | G2 | Load test, 50 concurrent streams, overhead p95 < 50 ms | ✅ | **47 ms** p95 with the cache on every request (worst case), **10 ms** with it off; see [results](loadtest/RESULTS.md) for the cache-timeout caveat |
 | G3 | Shadow traffic + comparison report | ✅ built | per-team shadow model and sample rate, off the hot path; report on Admin → Providers · Shadow · A/B |
 | Bonus | MCP server | ✅ | 6 tools (spend by team/day, team stats, provider health, errors, prompt versions, budgets); stdio + HTTP |
 | Bonus | A/B routing with online metrics | ✅ built | weighted variants per route; latency, error, ₹ and `/v1/feedback` score per variant |
 | Bonus | Hindi PII | ✅ partial | Devanagari digits in phones/Aadhaar; Hindi negations in the cache guard. Names/addresses not detected |
-| – | Deployment (live URL) | ⏳ pending | target: Oracle Cloud Always Free ARM VM + docker compose (see below) |
+| – | Deployment (live URL) | ✅ | https://tomato-ai-platform-lake.vercel.app on Vercel + Neon + Upstash; compose + Caddy also provided for a VM |
 | – | Anthropic native adapter | ✗ not built | every enabled provider uses the OpenAI wire format; the adapter seam is `tomato/providers.py` |
 
 ## Repository layout
@@ -140,7 +156,8 @@ cache exact/semantic hits plus number, negation and team isolation, trace fields
 tomato/   gateway.py (data plane) · control.py + templates/ (control plane) · worker.py (trace + cache pipeline)
           evals.py (eval runner) · resilience.py (policies, retries, breaker) · limits.py · cache.py · guardrails.py
           prompts.py · providers.py · catalog.py (models, ₹ prices) · embed.py · mcp_server.py · mock_llm.py · seed.py
-agent/    refund agent: app.py (tool loop via the gateway) · orders.py (SQLite orders DB + refund policy) · index.html
+          serve.py (all services in one process, for Vercel)
+agent/    refund agent: app.py (tool loop via the gateway) · orders.py (SQLite orders DB, one per conversation + refund policy) · index.html
 tests/    unit + integration tests       loadtest/  load generator + results       scripts/dev.sh
 ```
 
@@ -163,6 +180,7 @@ with your own changes.)*
 | Day 1 | Eval runner hit free-tier 429s and opened breakers; added pacing + backoff for background evals | re-ran: 80/80 cells completed |
 | Day 1 | Found orphaned processes (forked embedding pools ignoring SIGTERM) serving stale code on port 8000; switched to `spawn` + process-group stop | verified a clean start/stop cycle (18 → 0 processes) |
 | Day 1 | UI redesign: sidebar layout, KPI cards, charts, tables, the eval comparison, trace lifecycle, agent chat with tool-step cards | reviewed with Playwright screenshots |
+| Day 6 | Deployed to Vercel: single-container entrypoint, and fixes for running several short-lived instances (shared service keys, resumable evals, conversation state in Redis, trace stream trimming) | both test suites run against the multi-process stack and the single container; live end-to-end check with real models, which exposed `gemini-3.5-flash` stalling 20–45 s on the free tier (demoted in the quality ranking) |
 
 Kept with the owner: provider accounts and keys, secrets, the deploy target and the public repo. The Anthropic
 adapter was left out rather than shipped untested.

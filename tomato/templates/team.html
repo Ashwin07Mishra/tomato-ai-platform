@@ -44,7 +44,7 @@
 <div class="card"><div class="card-head"><h2>Routes</h2><span class="hint">call with <code>"model": "&lt;route&gt;"</code></span></div>
 <div class="table-wrap"><table class="t"><thead><tr><th>Route</th><th>Policy</th><th>Models</th><th>A/B split</th><th></th></tr></thead><tbody>
 {% for r in routes %}<tr><td class="strong mono nowrap">{{r.name}}</td><td><span class="badge">{{r.policy.replace('_',' ')}}</span></td><td class="small">{{ (r.models or ['all'])|join(', ') }}</td>
-<td class="small">{% for v in r.variants or [] %}<span class="badge violet" style="margin:1px">{{v.model}} · {{v.weight|int}}</span> {% else %}<span class="mute">–</span>{% endfor %}</td>
+<td class="small">{% for v in r.variants or [] %}<span class="badge slate" style="margin:1px">{{v.model}} · {{v.weight|int}}</span> {% else %}<span class="mute">–</span>{% endfor %}</td>
 <td class="right"><form method="post" action="/admin/routes/{{r.id}}/delete" class="inline"><button class="btn ghost sm">Delete</button></form></td></tr>
 {% else %}<tr><td colspan="5" class="empty">No routes. Clients can still use <code>auto</code> or a model name.</td></tr>{% endfor %}</tbody></table></div>
 <form method="post" action="/admin/teams/{{team.id}}/routes" class="card-body" style="border-top:1px solid var(--line-2)">

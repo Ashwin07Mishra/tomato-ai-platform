@@ -222,6 +222,8 @@ async def chat_completions(request: Request):
     def provider_failed(e: Exception):
         if isinstance(e, AllFailed):
             trace["attempts"] = e.attempts
+            if no_fallback and e.last and e.last.status == 429:  # the pinned model's quota, not an outage
+                return fail(429, "The pinned model is rate limited by its provider.", "requests", "provider_rate_limited", attempts=e.attempts)
             return fail(503, "All providers failed for this request.", "api_error", "providers_unavailable", attempts=e.attempts)
         # caller error passed through from the provider (400/422)
         return fail(e.status, f"Provider rejected the request: {e.message}", "invalid_request_error", "provider_bad_request")

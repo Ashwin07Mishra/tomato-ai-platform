@@ -49,7 +49,8 @@ MODELS = [
     Model("gpt-oss-120b", "groq", "openai/gpt-oss-120b", 0.15, 0.60, 8, "large", 700),
     Model("qwen3.8-27b", "groq", "qwen/qwen3.8-27b", 0.29, 0.59, 7, "large", 500),
     Model("gemini-3.5-flash-lite", "gemini", "gemini-3.5-flash-lite", 0.10, 0.40, 6, "small", 800),
-    Model("gemini-3.5-flash", "gemini", "gemini-3.5-flash", 0.30, 2.50, 9, "large", 1500),
+    # quality 7, not 9: on the free tier it takes 20-45 s or 429s (measured 2026-12-27), so best_quality must not lead with it
+    Model("gemini-3.5-flash", "gemini", "gemini-3.5-flash", 0.30, 2.50, 7, "large", 20000),
     Model("gpt-4o-mini", "openai", "gpt-4o-mini", 0.15, 0.60, 7, "small", 900, json_schema=True),
     Model("gpt-4.1-mini", "openai", "gpt-4.1-mini", 0.40, 1.60, 8, "large", 1200, json_schema=True),
     Model("mock-fast", "mock", "mock-fast", 0.01, 0.02, 3, "small", 100),

@@ -97,6 +97,8 @@ CREATE TABLE IF NOT EXISTS eval_runs (
   finished_at timestamptz
 );
 
+ALTER TABLE eval_runs ADD COLUMN IF NOT EXISTS heartbeat timestamptz;  -- a running run with a stale heartbeat is resumed by any runner
+
 CREATE TABLE IF NOT EXISTS eval_results (
   id                bigserial PRIMARY KEY,
   run_id            int NOT NULL REFERENCES eval_runs(id) ON DELETE CASCADE,

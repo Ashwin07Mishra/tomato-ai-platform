@@ -11,11 +11,11 @@
 <td class="nowrap"><a href="/admin/traces/{{r.id}}">{{r.ts.strftime('%H:%M:%S')}}</a><div class="small mute">{{r.ts.strftime('%d %b')}}</div></td>
 <td><span class="badge {{'green' if r.status<400 else 'amber' if r.status<500 else 'red'}}">{{r.status}}</span></td>
 <td>{{r.team}}</td>
-<td><span class="mono small">{{r.route}}</span> <span class="mute">→</span> {% if r.provider %}<span class="badge {{'green' if r.provider=='cache' else 'violet' if r.provider=='groq' else 'blue' if r.provider=='gemini' else ''}}">{{r.provider}}</span> <span class="mono small">{{r.model}}</span>{% else %}<span class="mute">–</span>{% endif %}
+<td><span class="mono small">{{r.route}}</span> <span class="mute">→</span> {% if r.provider %}<span class="badge {{'green' if r.provider=='cache' else 'slate' if r.provider=='groq' else 'blue' if r.provider=='gemini' else ''}}">{{r.provider}}</span> <span class="mono small">{{r.model}}</span>{% else %}<span class="mute">–</span>{% endif %}
 {% if r.error %}<div class="small" style="color:var(--red);max-width:420px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{r.error[:140]}}</div>{% endif %}</td>
 <td class="n">{{r.latency_ms|ms}}</td><td class="n mute">{{r.overhead_ms|ms}}</td><td class="n small">{{r.prompt_tokens}} + {{r.completion_tokens}}</td><td class="n mono small">{{"%.5f"|format(r.cost_inr)}}</td>
 <td><div style="display:flex;gap:4px;flex-wrap:wrap">{% if r.stream %}<span class="badge">stream</span>{% endif %}{% if r.cache=='hit' %}<span class="badge green">cache hit</span>{% endif %}{% if r.fallback %}<span class="badge amber">fallback</span>{% endif %}
-{% if r.pii %}<span class="badge red">PII redacted</span>{% endif %}{% if r.prompt_name %}<span class="badge violet">{{r.prompt_name}} v{{r.prompt_version}}</span>{% endif %}
+{% if r.pii %}<span class="badge red">PII redacted</span>{% endif %}{% if r.prompt_name %}<span class="badge slate">{{r.prompt_name}} v{{r.prompt_version}}</span>{% endif %}
 {% if r.session %}<a class="badge blue" href="/admin/traces?session={{r.session}}" onclick="event.stopPropagation()">session</a>{% endif %}</div></td></tr>
 {% else %}<tr><td colspan="9" class="empty">No traces match.</td></tr>{% endfor %}</tbody></table></div></div>
 {% endblock %}

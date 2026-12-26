@@ -4,7 +4,6 @@
 import asyncio
 import json
 import logging
-import os
 import uuid
 from datetime import datetime
 
@@ -45,6 +44,7 @@ async def flush(entries):
             await conn.executemany(INSERT, rows)
     if ids:
         await db.redis.xack(STREAM, GROUP, *ids)
+        await db.redis.xdel(STREAM, *ids)  # acked entries would otherwise stay in Redis until MAXLEN
     return len(rows)
 
 
@@ -58,7 +58,9 @@ async def index_cache(entries):
             log.warning("cache index failed %s: %s", msg_id, e)
     await asyncio.gather(*(one(m, f) for m, f in entries))
     if entries:
-        await db.redis.xack(cache.INDEX_STREAM, GROUP, *[m for m, _ in entries])
+        ids = [m for m, _ in entries]
+        await db.redis.xack(cache.INDEX_STREAM, GROUP, *ids)
+        await db.redis.xdel(cache.INDEX_STREAM, *ids)
 
 
 async def main():
@@ -70,7 +72,7 @@ async def main():
         except ResponseError as e:
             if "BUSYGROUP" not in str(e):
                 raise
-    me = f"writer-{os.getpid()}"
+    me = f"writer-{uuid.uuid4().hex[:8]}"  # not the pid: containers all share pid 1
     # pick up anything a crashed writer read but never acked
     _, claimed, *_ = await db.redis.xautoclaim(STREAM, GROUP, me, min_idle_time=30_000, start_id="0-0", count=1000)
     if claimed:

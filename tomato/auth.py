@@ -1,4 +1,5 @@
 import hashlib
+import hmac
 import secrets
 import time
 
@@ -48,9 +49,16 @@ async def lookup(raw: str) -> dict | None:
 
 
 async def service_key(team_name: str, policy: str = "best_quality") -> str:
-    """Key for an internal service (eval runner, reference agent). Rotated on every service start."""
+    """Key for an internal service (eval runner, reference agent). Derived from SECRET_KEY, so parallel instances of a
+    service share it and a restart does not revoke it under a running one. Changing SECRET_KEY rotates it."""
+    if settings.SECRET_KEY == settings.DEV_SECRET:  # the default is public: never derive a credential from it
+        raw = new_key()[0]
+    else:
+        raw = "tmt-" + hmac.new(settings.SECRET_KEY.encode(), f"service:{team_name}".encode(), hashlib.sha256).hexdigest()
     async with db.pool.acquire() as conn, conn.transaction():
         tid = await conn.fetchval("""INSERT INTO teams (name, policy) VALUES ($1, $2)
                                      ON CONFLICT (name) DO UPDATE SET name = excluded.name RETURNING id""", team_name, policy)
-        await conn.execute("UPDATE api_keys SET revoked = true WHERE team_id = $1 AND name = 'service'", tid)
-        return await create_key(conn, tid, "service")
+        await conn.execute("UPDATE api_keys SET revoked = true WHERE team_id = $1 AND name = 'service' AND key_hash <> $2", tid, hash_key(raw))
+        await conn.execute("""INSERT INTO api_keys (team_id, name, prefix, key_hash) VALUES ($1, 'service', $2, $3)
+                              ON CONFLICT (key_hash) DO UPDATE SET revoked = false""", tid, raw[:10], hash_key(raw))
+    return raw

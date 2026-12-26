@@ -4,7 +4,7 @@ title: Tomato AI Platform
 description: Internal OpenAI-compatible LLM gateway for Tomato's 40 product teams, with routing, budgets, caching, guardrails, prompt registry, evals, tracing and a reference refund agent.
 tags: [llm, gateway, platform]
 generated: { by: claude-code/claude-opus-5-5, at: 2026-12-21T09:30:00Z }
-status: draft
+status: stable
 ---
 
 ## Goal
@@ -21,7 +21,7 @@ Python 3.12 + FastAPI/uvicorn (uv-managed), Postgres 16 + pgvector, Redis 7 (Lua
 - `MOCK=1 scripts/dev.sh start` runs everything with the fake upstream as providers `mock`/`mockalt`; `scripts/dev.sh stop`.
 - Ports: gateway 8000, control 8001 (`/admin`, local login admin/admin), agent 8002, mock 9000, MCP 8003.
 - `uv run pytest` (needs the mock stack running), `uv run python -m agent.orders`, `uv run python loadtest/run.py`.
-- Deploy: `docker compose up -d --build` with `.env` from `.env.example`.
+- Deploy: `vercel deploy --prod` (runs `python -m tomato.serve`, all services in one process). On a VM: `docker compose up -d --build`.
 
 ## Constraints
 
@@ -29,16 +29,15 @@ Python 3.12 + FastAPI/uvicorn (uv-managed), Postgres 16 + pgvector, Redis 7 (Lua
 - Unknown model names (`auto`) route by team policy.
 - Public GitHub repo created after the brief unlocks; commits spread over the 5 days; no secrets in history.
 
-## Current state (2026-12-21, end of session 2)
+## Current state (2026-12-27)
 
-- Public repo: https://github.com/Ashwin07Mishra/tomato-ai-platform (pushed; history scanned, no secrets).
-- Real providers live locally via `.env` (gitignored): Groq + Gemini. Agent runs end to end; real eval: prompt v2 100% on both models vs v1 85%/65%.
-- 25 tests pass in `OFFLINE=1` mode (mock providers only). Load test numbers in `loadtest/RESULTS.md` (from the mock stack).
-- UI redesigned (admin console + agent chat); screenshots in `docs/screenshots/`.
-- Not deployed; see [deploy decision](/decisions/deploy-target.md). `docker compose` still unverified locally (plugin missing).
+- **Live**: https://tomato-ai-platform-lake.vercel.app (Vercel Hobby container + Neon free + Upstash free, all Singapore). See [deploy decision](/decisions/deploy-target.md).
+- Public repo: https://github.com/Ashwin07Mishra/tomato-ai-platform. 26 tests pass on the mock stack; integration tests also pass against the single container; live end-to-end check done with real models.
+- Production secrets are in the gitignored `.env.vercel` (admin password, MCP token) and `.env.seedkeys` (team API keys), and on Vercel.
+- UI: flat neutral colours with tomato red; the user does not want purple or gradients.
 - No Anthropic adapter.
 
 ## Next steps
 
-1. User picks a host (recommended: Oracle Always Free ARM VM) and gives SSH access; deploy with compose + Caddy (sslip.io domain if none); fill the live URL and admin password in the README.
-2. Re-run the load test on the deployed box; spread commits over the remaining days.
+1. Submit on the AccioJob page by 27 Dec 23:59 IST (links lock). The live link must stay up until 31 Jan 2027.
+2. Watch the Vercel Hobby quota (4 active CPU-hours a month, shared with the user's other projects).

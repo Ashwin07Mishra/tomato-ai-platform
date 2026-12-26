@@ -82,6 +82,12 @@ def test_chaos_on_primary_shows_fallback():
     assert r.status_code == 200 and r.headers["x-tomato-fallback"] == "1" and r.headers["x-tomato-provider"] != primary
 
 
+def test_pinned_model_rate_limited_is_429_not_503():
+    key = team()
+    r = chat(key, "MOCK_FAIL=429 " + uniq(""), model="mock-fast", headers={"X-Tomato-No-Fallback": "1"})
+    assert r.status_code == 429 and r.json()["error"]["code"] == "provider_rate_limited"
+
+
 def test_chaos_all_providers_503():
     providers = ",".join(httpx.get(f"{GW}/api/eval/providers").json()["providers"])
     r = chat(team(), uniq("x"), headers={"X-Tomato-Chaos": f"fail-provider={providers}"})

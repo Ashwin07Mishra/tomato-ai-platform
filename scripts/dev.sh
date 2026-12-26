@@ -16,7 +16,9 @@ export EMBED_WORKERS=${EMBED_WORKERS:-2}
 [ "${MOCK:-0}" = 1 ] && export MOCK_LLM_URL=http://127.0.0.1:9000/v1
 
 # each service runs in its own process group so stop also kills its children (uvicorn workers, embedding pools)
-stop() { for f in .run/*.pid; do [ -f "$f" ] && kill -- "-$(cat "$f")" 2>/dev/null; rm -f "$f"; done; true; }
+stop() { for f in .run/*.pid; do [ -f "$f" ] || continue; kill -- "-$(cat "$f")" 2>/dev/null || true; done  # || true: stale pid files must not trip set -e
+  for f in .run/*.pid; do [ -f "$f" ] || continue  # wait until they are gone, or the next start finds its ports taken
+    for _ in $(seq 50); do kill -0 -- "-$(cat "$f")" 2>/dev/null || break; sleep 0.2; done; rm -f "$f"; done; }
 run() { name=$1; shift; setsid nohup "$@" > ".run/$name.log" 2>&1 & echo $! > ".run/$name.pid"; }
 
 case "${1:-start}" in

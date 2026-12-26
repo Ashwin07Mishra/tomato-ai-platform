@@ -46,6 +46,13 @@ Services (one Docker image, different commands): `gateway` (data plane), `contro
 `worker` (async pipeline), `evals` (eval runner), `agent` (reference app), `mcp` (MCP server), plus Postgres 16 +
 pgvector, Redis 7 and Caddy.
 
+**Live deployment (Vercel).** `tomato/serve.py` runs all of those services in one process behind one port, with the same
+path routing as the Caddyfile; Postgres is Neon and Redis is Upstash. Instances are short-lived and there can be several,
+so nothing important lives in the process: queues, counters and agent conversations are in Redis, evals are resumable
+rows in Postgres, and a gateway response stays open (body already delivered) until its charge, trace and cache writes are
+in Redis, because the host may freeze the process afterwards. The background loops run while an instance is awake; work
+queued when it sleeps is picked up by the next one.
+
 ## Request lifecycle (the hot path)
 
 1. **Auth**: `Authorization: Bearer tmt-…`; sha256(key) is looked up in an in-process TTL cache (10 s), backed by
@@ -144,7 +151,7 @@ attempts (every retry/fallback/open circuit), tokens, ₹, latency, TTFT, provid
 (latency − provider time), cache state, fallback flag, prompt name+version, PII counts, schema status, and the
 redacted request and response. The gateway does one `XADD` (bounded `MAXLEN`; if Redis is down the trace is
 dropped and the request still succeeds). The worker reads with a consumer group, batch-inserts and acks
-(at-least-once, idempotent on the trace id) and reclaims pending entries after a crash.
+(at-least-once, idempotent on the trace id), deletes acked entries, and reclaims pending entries after a crash.
 The dashboard (p50/p95 latency, overhead, 5xx error rate, 4xx rejection rate, spend by team and model, cache hit
 rate, fallback rate, time series) is SQL over `traces`.
 
@@ -154,7 +161,8 @@ rate, fallback rate, time series) is SQL over `traces`.
 point at a version). **Promote = move the label** (UI button or `POST /api/admin/prompts/{id}/promote`); gateways
 pick it up within `CONFIG_TTL` (10 s). Traces record which version served each call, so "which prompt version is
 live?" is answered by data, not by asking around.
-Eval runs are rows in `eval_runs`, claimed with `FOR UPDATE SKIP LOCKED` by the eval runner. It calls the gateway
+Eval runs are rows in `eval_runs`, claimed with `FOR UPDATE SKIP LOCKED` by the eval runner, which heartbeats while
+running; a run with a stale heartbeat is resumed by any runner and keeps its finished cells. It calls the gateway
 like any client, with `X-Tomato-No-Fallback: 1` and `X-Tomato-Cache: off` so each (version × model) cell measures
 exactly that model. Scorers: exact, contains, json_field, LLM judge. The report gives accuracy, p50/p95 latency and
 ₹ per cell, with a Promote button.
@@ -173,7 +181,7 @@ exactly that model. Scorers: exact, contains, json_field, LLM judge. The report 
 | `traces` | one row per request (see above), indexed by time, team+time, session |
 | `shadow_results` | primary vs shadow output, similarity, latency, cost |
 | `feedback` | online score per trace for A/B routing |
-| Redis | `rl:{key}` ZSET, `spend:{team}:{yyyymm}`, `tok:{team}:{yyyymm}`, `cx:{team}:{hash}` exact cache, streams `traces`, `cache_index` |
+| Redis | `agent:{session}` (chat history + that conversation's mock orders DB, 24 h), `rl:{key}` ZSET, `spend:{team}:{yyyymm}`, `tok:{team}:{yyyymm}`, `cx:{team}:{hash}` exact cache, streams `traces`, `cache_index` |
 
 ## Trade-offs
 
@@ -187,7 +195,8 @@ exactly that model. Scorers: exact, contains, json_field, LLM judge. The report 
 | Check-then-charge budgets | one Redis call on admission | overshoot bounded by in-flight requests |
 | PII restore for the caller | agents keep working with real emails/phones while providers never see them | the gateway holds the mapping in memory for the request's lifetime only |
 | Regex PII (no NER) | deterministic, microseconds, covers the required patterns | names and addresses are not redacted |
-| Single VM docker compose | simple to run and reason about | not HA; see 10× below |
+| Vercel container + Neon + Upstash | free, public, no server to keep alive | cold start after idle; 1 vCPU per instance; monthly free-tier CPU cap; compose on a VM is the always-on option |
+| Mock orders DB per conversation | every visitor gets fresh orders inside the 48 h refund window | refunds are not shared between conversations |
 
 ## What breaks first at 10× traffic
 

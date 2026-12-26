@@ -43,6 +43,8 @@ async def run(run_row, client: httpx.AsyncClient):
     items = await db.pool.fetch("SELECT * FROM dataset_items WHERE dataset_id=$1 ORDER BY id", ds["id"])
     versions = {r["version"]: r for r in await db.pool.fetch(
         "SELECT * FROM prompt_versions WHERE prompt_id=$1 AND version = ANY($2)", run_row["prompt_id"], run_row["versions"])}
+    done = {(r["version"], r["model"], r["item_id"]) for r in await db.pool.fetch(
+        "SELECT version, model, item_id FROM eval_results WHERE run_id=$1", rid)}  # resumed run: keep finished cells
     sem = asyncio.Semaphore(CONCURRENCY)
 
     async def one(v, model, item):
@@ -74,7 +76,14 @@ async def run(run_row, client: httpx.AsyncClient):
                    prompt_tokens, completion_tokens, error) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)""",
                 rid, item["id"], v, model, out, s, latency, cost, usage.get("prompt_tokens"), usage.get("completion_tokens"), err)
 
-    await asyncio.gather(*(one(v, m, it) for v in run_row["versions"] for m in run_row["models"] for it in items))
+    await asyncio.gather(*(one(v, m, it) for v in run_row["versions"] for m in run_row["models"] for it in items
+                           if (v, m, it["id"]) not in done))
+
+
+async def heartbeat(rid: int):
+    while True:
+        await asyncio.sleep(15)
+        await db.pool.execute("UPDATE eval_runs SET heartbeat=now() WHERE id=$1", rid)
 
 
 async def main():
@@ -82,24 +91,25 @@ async def main():
     logging.getLogger("httpx").setLevel(logging.WARNING)
     await db.connect(max_size=4)
     key = await auth.service_key("platform-evals")
-    # a run left "running" by a crash restarts from scratch
-    await db.pool.execute("DELETE FROM eval_results WHERE run_id IN (SELECT id FROM eval_runs WHERE status='running')")
-    await db.pool.execute("UPDATE eval_runs SET status='queued' WHERE status='running'")
     async with httpx.AsyncClient(base_url=settings.GATEWAY_URL, headers={"Authorization": f"Bearer {key}"}, timeout=120) as client:
         while True:
-            row = await db.pool.fetchrow("""UPDATE eval_runs SET status='running' WHERE id = (
-                                              SELECT id FROM eval_runs WHERE status='queued' ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1)
+            row = await db.pool.fetchrow("""UPDATE eval_runs SET status='running', heartbeat=now() WHERE id = (
+                                              SELECT id FROM eval_runs WHERE status='queued' OR (status='running'
+                                                AND coalesce(heartbeat, created_at) < now() - interval '1 minute') ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1)
                                             RETURNING *""")
             if not row:
                 await asyncio.sleep(2)
                 continue
             log.info("eval run %s started", row["id"])
+            beat = asyncio.create_task(heartbeat(row["id"]))
             try:
                 await run(row, client)
                 await db.pool.execute("UPDATE eval_runs SET status='done', finished_at=now() WHERE id=$1", row["id"])
             except Exception as e:
                 log.exception("eval run %s failed", row["id"])
                 await db.pool.execute("UPDATE eval_runs SET status='failed', error=$2, finished_at=now() WHERE id=$1", row["id"], str(e)[:500])
+            finally:
+                beat.cancel()
 
 
 if __name__ == "__main__":
