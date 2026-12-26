@@ -1,6 +1,6 @@
 ## 2026-12-27
 
-* **Update**: Session 3. Deployed to https://tomato-ai-platform-lake.vercel.app; fixed multi-instance bugs, dev.sh restart races and the 429/503 mix-up; agent prompt v3; removed purple and gradients from the UI. Submission form still to be sent by the user.
+* **Update**: Session 3. Deployed to https://tomato-ai-platform-lake.vercel.app; fixed multi-instance bugs, dev.sh restart races and the 429/503 mix-up; agent prompt v3; removed purple and gradients from the UI. Project submitted on AccioJob.
 
 ## 2026-12-21
 
